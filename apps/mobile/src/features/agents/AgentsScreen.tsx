@@ -13,7 +13,7 @@ import {
 } from "@agenteschat/client";
 import { seesFactsOnly } from "@agenteschat/client/lib/agent-facts";
 import { type WorkLine, workLine, workLineText } from "@agenteschat/client/lib/agent-work";
-import { listsAgent } from "@agenteschat/client/lib/audience";
+import { listsAgent, opensDm } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
@@ -42,6 +42,7 @@ import { useOrg } from "@/providers/org";
 import {
   type HeaderAction,
   LargeTitleScreen,
+  LIST_AVATAR,
   LIST_PREVIEW,
   LineIcon,
   ListRow,
@@ -62,6 +63,7 @@ import { usePlanHold } from "../ai/parts";
 import { CollapsibleSection, LandRow, useCollapsedSections } from "../chats/HomeSection";
 import { usePins } from "../chats/pins";
 import { mayCreate } from "../new/logic";
+import { useOpenDm } from "../new/useOpenDm";
 import { useMachineOutages } from "../outages/queries";
 import { chooseAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
@@ -378,7 +380,7 @@ function AgentsList() {
                     accessibilityActions={[{ name: "restore", label: t("team.restore") }]}
                     onAccessibilityAction={() => restoreOne(a)}
                     divider={i > 0}
-                    leading={<AgentFace agentId={a.id} size={52} mode="rest" live={false} />}
+                    leading={<AgentFace agentId={a.id} size={LIST_AVATAR} mode="rest" live={false} />}
                     title={a.name}
                     sub={
                       <Text variant="small" tone="faint" numberOfLines={1} style={LIST_PREVIEW}>
@@ -414,9 +416,9 @@ function ManagerRow({ working, waiting, onPress }: { working: number; waiting: n
     <ListRow
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[t("taskManager.title"), line].join(", ")}
-      leading={<Tile icon="list" size={52} />}
-      title={t("taskManager.title")}
+      accessibilityLabel={[t("mobile.taskManager.title"), line].join(", ")}
+      leading={<Tile icon="list" size={LIST_AVATAR} />}
+      title={t("mobile.taskManager.title")}
       sub={
         <Text variant="small" style={[LIST_PREVIEW, { color: waiting > 0 ? c.amber : c.muted }]} numberOfLines={1}>
           {line}
@@ -486,7 +488,6 @@ function FreeSections({
           <CollapsibleSection
             key={group.id}
             title={group.name}
-            count={lines.length}
             collapsed={collapsed.includes(group.id)}
             onToggle={() => toggle(group.id)}
             {...(manages
@@ -612,6 +613,7 @@ const AgentRow = memo(function AgentRow({
   const reduced = useReducedMotion();
   // Beside the list (ADR 0212) a press opens its page there, and the row stays lit while that page shows.
   const opener = useAgentOpener();
+  const openDm = useOpenDm();
   const chosen = agentSplit.useIsShown(opener?.orgId ?? null, a.id);
   const approval = approvalTitle !== null;
   // At work also where I don't read: its face is at work, so is its row.
@@ -712,13 +714,20 @@ const AgentRow = memo(function AgentRow({
     // Only the newcomer's row carries a style; the rest stay plain views.
     <Animated.View style={arriving ? entrance : undefined}>
       <ListRow
-        onPress={() => (opener ? opener.open(a.id) : router.push(`/agent/${a.id}`))}
+        // One tap to talk: its DM where it opens for me (`opensDm`), else its page; beside the list, its page there.
+        onPress={() =>
+          opener
+            ? opener.open(a.id)
+            : opensDm(a)
+              ? void openDm({ agentId: a.id }, { push: true })
+              : router.push(`/agent/${a.id}`)
+        }
         opens={!opener}
         {...(chosen ? { background: withAlpha(c.ink, CHOSEN_TINT), accessibilityState: { selected: true } } : {})}
         accessibilityRole="button"
         accessibilityLabel={[
           said,
-          pinned ? t("sidebarPins.pinned") : null,
+          pinned ? t("sidebarFavorites.marked") : null,
           a.role.trim() || null,
           time,
           state === "waits" && waits ? workLineText(waits) : state === "away" ? null : role,
@@ -729,12 +738,12 @@ const AgentRow = memo(function AgentRow({
         leading={
           state === "routine" ? (
             // Out on its routine: the frame keeps its sky and waits for it.
-            <AgentFace agentId={a.id} size={52} live={false} bodyless />
+            <AgentFace agentId={a.id} size={LIST_AVATAR} live={false} bodyless />
           ) : (
             <Animated.View key="here" entering={reduced ? undefined : FACE_IN}>
               <AgentFace
                 agentId={a.id}
-                size={52}
+                size={LIST_AVATAR}
                 mode={
                   state === "works" ? "run" : state === "away" || state === "noAi" || state === "out" ? "rest" : "idle"
                 }
