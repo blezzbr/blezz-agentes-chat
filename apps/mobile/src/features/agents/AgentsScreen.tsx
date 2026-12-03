@@ -62,6 +62,7 @@ import { withAlpha } from "@/ui/palette";
 import { usePlanHold } from "../ai/parts";
 import { CollapsibleSection, LandRow, useCollapsedSections } from "../chats/HomeSection";
 import { usePins } from "../chats/pins";
+import { useWarm } from "../links/warm";
 import { mayCreate } from "../new/logic";
 import { useOpenDm } from "../new/useOpenDm";
 import { useMachineOutages } from "../outages/queries";
@@ -77,6 +78,7 @@ import { channelNameIn, useChannelNames, usePresenceOf } from "../status/hooks";
 import { useTasksToday } from "../task-manager/hooks";
 import { useSectorMenu } from "../team/SectorScreen";
 import { TeamEntry } from "../team/TeamEntry";
+import { AgentsBulkStrip, PickingContext, PickMark, usePickable, usePicking } from "./AgentsBulk";
 import { AgentsHandoff, AgentsSplit } from "./AgentsSplit";
 import { ARRIVAL_LOOK_MS, clearArrived, useArrived } from "./arrival";
 import { openAgentDelete } from "./DeleteAgentScreen";
@@ -281,9 +283,51 @@ function AgentsList() {
   const showsManager = total > 0 && !(tasks.isError && !tasks.data);
   // The bar's "+" does what the empty page's button does: a new agent, never the generic New.
   const creates = mayCreate(org, "agent");
-  const actions: HeaderAction[] = creates
-    ? [{ icon: "plus", sf: "plus", label: t("mobile.agents.create"), onPress: () => router.push("/new-agent") }]
-    : header.actions;
+  // "Selecionar": the agents I manage or answer for, picked to change their AI, sector or owner together.
+  const pickable = usePickable();
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const canPick = useMemo(() => new Set(agents.filter(pickable).map((a) => a.id)), [agents, pickable]);
+  const picking = useMemo(
+    () =>
+      picked
+        ? {
+            picked,
+            can: canPick,
+            toggle: (id: string) =>
+              setPicked((now) => {
+                const next = new Set(now);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              }),
+          }
+        : null,
+    [picked, canPick],
+  );
+  const actions: HeaderAction[] = picked
+    ? [{ icon: "check", sf: "checkmark", label: t("mobile.common.done"), onPress: () => setPicked(null) }]
+    : [
+        ...(creates
+          ? [
+              {
+                icon: "plus",
+                sf: "plus",
+                label: t("mobile.agents.create"),
+                onPress: () => router.push("/new-agent"),
+              } satisfies HeaderAction,
+            ]
+          : header.actions),
+        ...(canPick.size > 0
+          ? [
+              {
+                icon: "checkc",
+                sf: "checkmark.circle",
+                label: t("team.list.bulk.select"),
+                onPress: () => setPicked(new Set()),
+              } satisfies HeaderAction,
+            ]
+          : []),
+      ];
   return (
     <LargeTitleScreen title={t("mobile.agents.title")} left={header.left} actions={actions} pull={pull}>
       {/* The rows' shape while the team loads, fading away over the rows as they come in one after the other; a team
@@ -305,7 +349,8 @@ function AgentsList() {
       ) : total === 0 ? (
         <FirstUse place="agentsForYou" acts={false} />
       ) : null}
-      {showsManager ? (
+      {picked ? <AgentsBulkStrip picked={agents.filter((a) => picked.has(a.id))} groups={groups.data ?? []} /> : null}
+      {showsManager && !picked ? (
         <LandRow land={load.landing}>
           <ManagerRow working={working.length} waiting={waiting.length} onPress={() => router.push("/task-manager")} />
         </LandRow>
@@ -317,83 +362,85 @@ function AgentsList() {
           <TeamEntry divider={showsManager} />
         </LandRow>
       ) : null}
-      <LayoutAnimationConfig skipEntering>
-        {waiting.length > 0 ? (
-          <>
-            <SectionHeader title={t("mobile.intentAgents.waitingSection")} count={waiting.length} />
-            {waiting.map((l, i) => (
-              <LandRow key={l.agent.id} land={load.landing} index={LEAD_ROWS + i}>
-                <AgentRow {...rowOf(l)} divider={i > 0} live={i < LIVE_ROWS} gaze={gazeOf(l.agent.id)} />
-              </LandRow>
-            ))}
-          </>
-        ) : null}
-        {working.length > 0 ? (
-          <>
-            <SectionHeader title={t("mobile.agents.workingSection")} count={working.length} />
-            {working.map((l, i) => (
-              <LandRow key={l.agent.id} land={load.landing} index={LEAD_ROWS + waiting.length + i}>
-                <AgentRow
-                  {...rowOf(l)}
-                  divider={i > 0}
-                  live={waiting.length + i < LIVE_ROWS}
-                  gaze={gazeOf(l.agent.id)}
-                />
-              </LandRow>
-            ))}
-          </>
-        ) : null}
-        {free.length > 0 && !groups.isPending ? (
-          <FreeSections
-            free={free}
-            groups={groups.data ?? []}
-            pinned={pins.pins.agents}
-            before={busy}
-            greeting={greeting}
-            gazeOf={gazeOf}
-            rowOf={rowOf}
-            land={load.landing}
-            landFrom={LEAD_ROWS}
-          />
-        ) : null}
-        {archived.length > 0 ? (
-          // Under the departments: it travels with them when one closes or opens.
-          <LandRow moves>
-            <SectionHeader title={t("team.archived")} count={archived.length} />
-            {archived.map((a, i) => (
-              <SwipeRow
-                key={a.id}
-                left={{
-                  label: t("team.restore"),
-                  icon: "undo",
-                  color: c.agent,
-                  ink: c.onAgent,
-                  onAction: () => restoreOne(a),
-                }}
-              >
-                {/* The swipe's pane shows under the row, so the row is opaque. */}
-                <View style={{ backgroundColor: c.bg }}>
-                  <ListRow
-                    onPress={() => archivedActions(a)}
-                    accessibilityRole="button"
-                    accessibilityLabel={[a.name, t("mobile.agents.state.archived")].join(", ")}
-                    accessibilityActions={[{ name: "restore", label: t("team.restore") }]}
-                    onAccessibilityAction={() => restoreOne(a)}
+      <PickingContext.Provider value={picking}>
+        <LayoutAnimationConfig skipEntering>
+          {waiting.length > 0 ? (
+            <>
+              <SectionHeader title={t("mobile.intentAgents.waitingSection")} count={waiting.length} />
+              {waiting.map((l, i) => (
+                <LandRow key={l.agent.id} land={load.landing} index={LEAD_ROWS + i}>
+                  <AgentRow {...rowOf(l)} divider={i > 0} live={i < LIVE_ROWS} gaze={gazeOf(l.agent.id)} />
+                </LandRow>
+              ))}
+            </>
+          ) : null}
+          {working.length > 0 ? (
+            <>
+              <SectionHeader title={t("mobile.agents.workingSection")} count={working.length} />
+              {working.map((l, i) => (
+                <LandRow key={l.agent.id} land={load.landing} index={LEAD_ROWS + waiting.length + i}>
+                  <AgentRow
+                    {...rowOf(l)}
                     divider={i > 0}
-                    leading={<AgentFace agentId={a.id} size={LIST_AVATAR} mode="rest" live={false} />}
-                    title={a.name}
-                    sub={
-                      <Text variant="small" tone="faint" numberOfLines={1} style={LIST_PREVIEW}>
-                        {t("mobile.agents.state.archived")}
-                      </Text>
-                    }
+                    live={waiting.length + i < LIVE_ROWS}
+                    gaze={gazeOf(l.agent.id)}
                   />
-                </View>
-              </SwipeRow>
-            ))}
-          </LandRow>
-        ) : null}
-      </LayoutAnimationConfig>
+                </LandRow>
+              ))}
+            </>
+          ) : null}
+          {free.length > 0 && !groups.isPending ? (
+            <FreeSections
+              free={free}
+              groups={groups.data ?? []}
+              pinned={pins.pins.agents}
+              before={busy}
+              greeting={greeting}
+              gazeOf={gazeOf}
+              rowOf={rowOf}
+              land={load.landing}
+              landFrom={LEAD_ROWS}
+            />
+          ) : null}
+          {archived.length > 0 ? (
+            // Under the departments: it travels with them when one closes or opens.
+            <LandRow moves>
+              <SectionHeader title={t("team.archived")} count={archived.length} />
+              {archived.map((a, i) => (
+                <SwipeRow
+                  key={a.id}
+                  left={{
+                    label: t("team.restore"),
+                    icon: "undo",
+                    color: c.agent,
+                    ink: c.onAgent,
+                    onAction: () => restoreOne(a),
+                  }}
+                >
+                  {/* The swipe's pane shows under the row, so the row is opaque. */}
+                  <View style={{ backgroundColor: c.bg }}>
+                    <ListRow
+                      onPress={() => archivedActions(a)}
+                      accessibilityRole="button"
+                      accessibilityLabel={[a.name, t("mobile.agents.state.archived")].join(", ")}
+                      accessibilityActions={[{ name: "restore", label: t("team.restore") }]}
+                      onAccessibilityAction={() => restoreOne(a)}
+                      divider={i > 0}
+                      leading={<AgentFace agentId={a.id} size={LIST_AVATAR} mode="rest" live={false} />}
+                      title={a.name}
+                      sub={
+                        <Text variant="small" tone="faint" numberOfLines={1} style={LIST_PREVIEW}>
+                          {t("mobile.agents.state.archived")}
+                        </Text>
+                      }
+                    />
+                  </View>
+                </SwipeRow>
+              ))}
+            </LandRow>
+          ) : null}
+        </LayoutAnimationConfig>
+      </PickingContext.Provider>
     </LargeTitleScreen>
   );
 }
@@ -615,6 +662,12 @@ const AgentRow = memo(function AgentRow({
   const opener = useAgentOpener();
   const openDm = useOpenDm();
   const chosen = agentSplit.useIsShown(opener?.orgId ?? null, a.id);
+  // "Selecionar": a press picks it (one I may change) and its end says so.
+  const picking = usePicking();
+  const pickable = picking?.can.has(a.id) ?? false;
+  const isPicked = picking?.picked.has(a.id) ?? false;
+  // Its page's first reads start as the finger lands, so they are in by the time the page slides in.
+  const warm = useWarm();
   const approval = approvalTitle !== null;
   // At work also where I don't read: its face is at work, so is its row.
   const works = Boolean(w) || atWork;
@@ -722,9 +775,23 @@ const AgentRow = memo(function AgentRow({
               ? void openDm({ agentId: a.id }, { push: true })
               : router.push(`/agent/${a.id}`)
         }
+        // Its page's reads start on the touch when the tap opens its page (its DM warms as it opens).
+        onTouchStart={opener || !opensDm(a) ? () => warm(`/agent/${a.id}`) : undefined}
         opens={!opener}
         {...(chosen ? { background: withAlpha(c.ink, CHOSEN_TINT), accessibilityState: { selected: true } } : {})}
         accessibilityRole="button"
+        // "Selecionar": a tap picks it instead, one I may change; its end says whether it is picked.
+        {...(picking
+          ? {
+              onPress: () => (pickable ? picking.toggle(a.id) : undefined),
+              opens: false,
+              trailing: pickable ? <PickMark on={isPicked} /> : null,
+              disabled: !pickable,
+              background: undefined,
+              accessibilityRole: "checkbox" as const,
+              accessibilityState: { checked: isPicked, disabled: !pickable },
+            }
+          : {})}
         accessibilityLabel={[
           said,
           pinned ? t("sidebarFavorites.marked") : null,

@@ -11,6 +11,7 @@ import type {
   AgentProposalCard,
   AgentQuestion,
   AgentSecret,
+  AgentSetup,
   AgentSetupResult,
   AgentStatus,
   AiStatus,
@@ -38,6 +39,7 @@ import type {
   EmailChange,
   EndpointCheck,
   FeedbackOffer,
+  FirstAgentRest,
   FirstAgents,
   FirstDeliveryRow,
   ForeignMailbox,
@@ -72,6 +74,7 @@ import type {
   ModelTier,
   MySuggestion,
   NewAgentSetup,
+  NotebookPage,
   OrgRole,
   OrgSettings,
   OrgStanding,
@@ -84,6 +87,7 @@ import type {
   ProblemReportPreview,
   Proposal,
   ReactionCount,
+  RecentPlace,
   RightHandApprovals,
   Role,
   RoleMailLoss,
@@ -104,6 +108,7 @@ import type {
   StorageUsage,
   SurfaceLink,
   SurfacePage,
+  TalkAsk,
   TaskManagerView,
   TaskSteps,
   TeamProposalCard,
@@ -205,6 +210,9 @@ function fakePlanAccount(money: boolean): PlanAccountUsage {
   };
 }
 
+const EMPTY_PAGE: NotebookPage = { content: "", fromOutside: false, updatedAt: null, by: null };
+const NO_NOTEBOOK = { shared: EMPTY_PAGE, mine: EMPTY_PAGE };
+
 export interface FakeState {
   me: Me | null;
   /** "Ver modelos de time" (`agents.teamTemplates`; default none). */
@@ -240,6 +248,8 @@ export interface FakeState {
   signInOptions?: SignInOptions;
   /** The server `account.phoneSignIn` names (default: https://app.agentes.chat). */
   phoneServer?: string;
+  /** `account.phoneSignIn` refuses with this. */
+  phoneSignInError?: ApiError;
   /** Questions someone else answered on the server (this tab still shows them open). */
   answeredElsewhere?: Set<string>;
   /** Answers to questions wait for this before the server replies (a slow network). */
@@ -250,6 +260,8 @@ export interface FakeState {
   unreadThreads?: number;
   /** Tasks whose conversation has a reply I haven't read (`reads.unreadTasks`). */
   unreadTasks?: UnreadTask[];
+  /** Where I was, on any device (`recents.list`; default none). */
+  recents?: RecentPlace[];
   /** Secrets on agents' computers, by agent id (`secrets.list`). */
   agentSecrets?: Record<string, AgentSecret[]>;
   members: Member[];
@@ -326,6 +338,8 @@ export interface FakeState {
    * test fires it by setting `firedAt`.
    */
   firstDelivery?: FirstDeliveryRow | null;
+  /** What my onboarding import left for later (`firstAgents.rest`): kept by `adopt`, cleared by `dropRest`. */
+  firstAgentRest?: FirstAgentRest | null;
   online: Set<string>;
   /** People's chosen availability and line (`orgs.setStatus`); unset = auto, nothing written. */
   statuses?: Map<string, { availability: Availability; status: MemberStatus | null }>;
@@ -345,6 +359,8 @@ export interface FakeState {
   /** The workspace's approvals level (ADR 0173); unset: `risky`. */
   approvalsLevel?: "always" | "risky" | "never";
   memories: Memory[];
+  /** Agents' notebooks by agent id; none: both pages empty, the shared one editable. */
+  notebooks?: Record<string, { shared: NotebookPage | null; mine: NotebookPage }>;
   proposals: Proposal[];
   reactions: Record<string, ReactionCount[]>;
   autoReply: Record<string, boolean>;
@@ -387,6 +403,8 @@ export interface FakeState {
   teamActions?: SearchHit[];
   /** My inbox (`notifications.*`); empty unless a test fills it. */
   notifications?: AppNotification[];
+  /** "Pedir para falar" asks (`notifications.talkAsks`), as the server lists them to me. */
+  talkAsks?: TalkAsk[];
   /** `actions.undo`/`redo`/`undoMessage` fail for these receipt ids with this error (`action.changed_since`…). */
   actionErrors?: Record<string, ApiError>;
   /** Set by `createFakeApi`: `chat.post` with `openThread` marks the thread (the threads fake). */
@@ -425,6 +443,11 @@ export interface FakeState {
   brainMachines?: BrainMachine[];
   /** `agents.newAgentSetup`: what a new agent starts thinking with; unset = none ("Automático"). */
   newAgentSetup?: NewAgentSetup | null;
+  /**
+   * `agents.update`, per agent: a new owner moves its AI (their plan isn't theirs), as the backend sends it to the API
+   * and says what it thought with before (`aiBefore`); once.
+   */
+  ownerMoves?: Record<string, AgentSetup>;
   /** `agents.applySetup`, per agent: what the setup does to it; unset = it takes it. */
   setupResults?: Record<string, Omit<AgentSetupResult, "agentId">>;
   /** `system.telemetry`: the usage report's switch; unset = I'm not the installation's owner (null). */
@@ -1771,8 +1794,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       phoneSignIn: async () => {
         log("account.phoneSignIn");
+        if (state.phoneSignInError) throw state.phoneSignInError;
         return {
           token: `tok-${state.calls.filter((c) => c.method === "account.phoneSignIn").length}`,
+          code: "ABCD-EFGH",
           server: state.phoneServer ?? "https://app.agentes.chat",
           expiresIn: 180,
         };
@@ -2152,8 +2177,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.sidebarToolOrder = order ? [...order] : undefined;
         return [...(order ?? sidebarItemOrder(personalOrg(orgId)))];
       },
-      sidebarView: async () =>
-        structuredClone(state.sidebarView ?? { agentSort: "workspace", showAllAgents: false, pins: null }),
+      sidebarView: async () => structuredClone(state.sidebarView ?? { agentSort: "workspace", pins: null }),
       setSidebarView: async (orgId, view) => {
         log("orgs.setSidebarView", orgId, view);
         state.sidebarView = structuredClone(view);
@@ -2910,6 +2934,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         Object.assign(agent, fields);
         // "Who can edit" (ADR 0085 addendum of 2026-11-17): the whole lists, after the owner it has now.
         if (editors) agent.editors = savedEditors(editors, agent.ownerUserId);
+        const aiBefore =
+          input.ownerUserId !== undefined || input.ownerRoleId !== undefined ? state.ownerMoves?.[agentId] : undefined;
+        if (aiBefore) {
+          delete state.ownerMoves?.[agentId];
+          agent.brain = { kind: "model", model: null };
+          return { ...agent, ...withRights(agent, true), aiBefore };
+        }
         return { ...agent, ...withRights(agent, true) };
       },
       confirmSetup: async (orgId, agentId, step) => {
@@ -3187,6 +3218,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           if (!input.preview && result.status === "applied") {
             const b = brainOf(agentId);
             const s = input.setup;
+            // As the backend: what it thought with before, a setup that puts it back.
+            const model = state.agents.find((a) => a.id === agentId)?.model ?? "auto";
+            result.before =
+              b.brain === "model"
+                ? { brain: "model", model, key: null, contextTokens: b.contextTokens ?? null }
+                : {
+                    brain: b.brain,
+                    model: b.model,
+                    machineId: b.computer?.machineId ?? null,
+                    account: b.account,
+                    effort: b.effort,
+                    contextTokens: b.contextTokens ?? null,
+                  };
             brains.set(agentId, {
               ...b,
               brain: s.brain,
@@ -3536,6 +3580,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             armedAt: null,
             firedAt: null,
             runId: null,
+            rest: null,
           };
         return { agentId, handle, channelId };
       },
@@ -3596,6 +3641,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             armedAt: null,
             firedAt: null,
             runId: null,
+            rest: null,
           };
         return { agentId, handle, channelId };
       },
@@ -3608,7 +3654,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const pending = state.firstDelivery;
         if (input.replace && pending && !pending.firedAt && pending.area !== null && pending.agentId === input.replace)
           state.agents = state.agents.filter((a) => a.id !== input.replace);
-        if (!pending?.firedAt)
+        if (!pending?.firedAt) {
           state.firstDelivery = {
             agentId: agent.id,
             area: "import",
@@ -3616,9 +3662,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             armedAt: null,
             firedAt: null,
             runId: null,
+            rest: input.rest ? { app: input.rest.app, names: input.rest.names } : null,
           };
+          state.firstAgentRest = input.rest ? structuredClone(input.rest) : null;
+        }
         const entry = Object.entries(state.channelMembers).find(([, ms]) => ms.some((m) => m.id === agent.id));
         return { agentId: agent.id, handle: agent.handle, channelId: entry?.[0] ?? `dm-${agent.id}` };
+      },
+      rest: async (orgId) => {
+        log("firstAgents.rest", orgId);
+        return state.firstAgentRest ? structuredClone(state.firstAgentRest) : null;
+      },
+      dropRest: async (orgId) => {
+        log("firstAgents.dropRest", orgId);
+        state.firstAgentRest = null;
+        if (state.firstDelivery) state.firstDelivery.rest = null;
       },
       delivery: async (orgId) => {
         log("firstAgents.delivery", orgId);
@@ -3634,7 +3692,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const armedAt = new Date().toISOString();
         if (kept && !kept.firedAt && kept.agentId === agentId) kept.armedAt = armedAt;
         else if (!kept?.firedAt)
-          state.firstDelivery = { agentId, area: null, task: "", armedAt, firedAt: null, runId: null };
+          state.firstDelivery = { agentId, area: null, task: "", armedAt, firedAt: null, runId: null, rest: null };
         return structuredClone(state.firstDelivery as FirstDeliveryRow);
       },
     },
@@ -4183,8 +4241,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           state.githubApp.installations = state.githubApp.installations.filter((i) => i.id !== installId);
         return { uninstalled: !state.githubApp?.uninstallRefused };
       },
-      startManifest: async (returnTo) => {
-        log("githubApp.startManifest", returnTo);
+      startManifest: async (returnTo, handover) => {
+        log("githubApp.startManifest", returnTo, handover);
         return "https://chat.example.com/api/app/github-app/manifest/start?state=s";
       },
       removeSettings: async () => {
@@ -4269,6 +4327,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       revert: async (orgId, id) => {
         log("memory.revert", orgId, id);
       },
+      notebook: async (_orgId, agentId) => structuredClone(state.notebooks?.[agentId] ?? NO_NOTEBOOK),
+      saveNotebook: async (orgId, agentId, page, content) => {
+        log("memory.saveNotebook", orgId, agentId, page, content);
+        const saved = {
+          content,
+          fromOutside: false,
+          updatedAt: new Date().toISOString(),
+          by: { kind: "person" as const, name: "Ana" },
+        };
+        state.notebooks = {
+          ...state.notebooks,
+          [agentId]: { ...(state.notebooks?.[agentId] ?? NO_NOTEBOOK), [page]: saved },
+        };
+        return saved;
+      },
     },
     dms: {
       list: async () => state.dms.map(dmRow),
@@ -4309,7 +4382,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       markThreadRead: async (orgId, threadId) => log("reads.markThreadRead", orgId, threadId),
       unreadThreads: async () => state.unreadThreads ?? 0,
+      markAllThreadsRead: async (orgId) => {
+        log("reads.markAllThreadsRead", orgId);
+        const n = state.unreadThreads ?? 0;
+        state.unreadThreads = 0;
+        return n;
+      },
       unreadTasks: async () => structuredClone(state.unreadTasks ?? []),
+    },
+    recents: {
+      list: async () => structuredClone(state.recents ?? []),
     },
     questions: {
       // Same rules as the server: the choice must be one of the options; answering twice is 409.
@@ -4718,6 +4800,17 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
           state.notifications ??= [];
           return state.notifications;
         },
+        get talkAsks() {
+          return state.talkAsks;
+        },
+        set talkAsks(asks) {
+          state.talkAsks = asks;
+        },
+        newTalkAsk: (input) => ({
+          channelId: state.messages.find((m) => m.id === input.messageId)?.channelId ?? "",
+          requesterUserId: state.me?.user.id ?? "",
+          sentTo: [state.agents.find((a) => a.id === input.agentId)?.ownerUserId ?? ""].filter(Boolean),
+        }),
       },
       (method, ...args) => state.calls.push({ method, args }),
     ),

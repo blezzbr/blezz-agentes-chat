@@ -27,7 +27,7 @@ const click = async (el: Element) => {
 const nav = () => document.getElementById("app-nav") as HTMLElement;
 /** The column's tiles (ADR 0260), by name: a tile says it in its label, before what its dot means. */
 const rows = () =>
-  [...nav().querySelectorAll(".sidebar__col > a.sidebar__tile")].map(
+  [...nav().querySelectorAll(".sidebar__col > a.sidebar__tile:not(.sidebar__settings)")].map(
     (l) => l.getAttribute("aria-label")?.split(",")[0],
   );
 /** The tools in the column, in order (More keeps the rest), under Início, which always heads it. */
@@ -263,7 +263,7 @@ describe("the tools on top", () => {
     };
     await go(waiting());
     const row = (name: string) =>
-      [...nav().querySelectorAll(".sidebar__col > a.sidebar__tile")].find(
+      [...nav().querySelectorAll(".sidebar__col > a.sidebar__tile:not(.sidebar__settings)")].find(
         (a) => a.getAttribute("aria-label")?.split(",")[0] === name,
       );
     expect(listed()).toEqual(["Threads", "Tarefas", "Drive", "Equipe"]);
@@ -281,7 +281,8 @@ describe("the tools on top", () => {
     // In the list when a person puts it there: the history, with no count.
     await go({ ...waiting(), sidebarItems: { proposals: "always" } });
     expect(listed()).toEqual(["Melhorias dos agentes", "Threads", "Tarefas", "Drive", "Equipe"]);
-    expect(row("Melhorias dos agentes")?.getAttribute("data-dot")).toBeNull();
+    expect(row("Melhorias dos agentes")?.getAttribute("data-mark")).toBeNull();
+    expect(row("Melhorias dos agentes")?.querySelector(".sidebar__tile-count")).toBeNull();
     expect(row("Melhorias dos agentes")?.getAttribute("href")).toBe(`/org/${ORG_ID}/proposals`);
   });
 
@@ -342,7 +343,7 @@ describe("the tools on top", () => {
     const toolOrder = (state: State) =>
       state.calls.filter((c) => c.method === "orgs.setSidebarToolOrder").map((c) => c.args[1]);
     const tool = (name: string) =>
-      [...nav().querySelectorAll(".sidebar__col > a.sidebar__tile")].find(
+      [...nav().querySelectorAll(".sidebar__col > a.sidebar__tile:not(.sidebar__settings)")].find(
         (a) => a.getAttribute("aria-label")?.split(",")[0] === name,
       ) as HTMLElement;
     const dataTransfer = { setData: () => {}, getData: () => "", effectAllowed: "", dropEffect: "" };

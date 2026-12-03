@@ -49,6 +49,7 @@ export function useConversationActions({
   threadId,
   focusId,
   quietFocus,
+  listUp,
   orgId,
   api,
   t,
@@ -73,6 +74,8 @@ export function useConversationActions({
    * the view, not lit, and quietly given up when it can't be reached.
    */
   quietFocus: boolean;
+  /** The list is mounted (a moment after the screen, `ChatScreen`'s `listUp`): a message found is scrolled to then. */
+  listUp: boolean;
   orgId: string;
   api: ReturnType<typeof useApi>;
   t: ReturnType<typeof useTranslation>["t"];
@@ -166,6 +169,7 @@ export function useConversationActions({
     if (!seek || !seekReady) return;
     const index = shownRows.findIndex((r) => r.kind === "message" && r.message.id === seek);
     if (index >= 0) {
+      if (!listUp) return;
       setSeek(null);
       letGo();
       if (quietSeek.current === seek) {
@@ -221,6 +225,7 @@ export function useConversationActions({
   }, [
     seek,
     seekReady,
+    listUp,
     seekRefreshing,
     shownRows,
     isThread,
@@ -343,7 +348,7 @@ export function useConversationActions({
                   <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
                 </OpensAgent>
               ) : (
-                <ChannelTile />
+                <ChannelTile channelId={channelId} />
               )
             }
             agentId={dmAgentId}
