@@ -20,15 +20,15 @@ describe("a reply's tools sit last", () => {
     expect(
       ascending(
         at(row, [
-          "{openerPart}\n                    {words}\n                  </>\n                )}",
+          "{openerPart}\n                        {words}\n                      </>\n                    )}",
           "<Receipts message={m} onTap={onTap} onLongPress={press} />",
-          "{cards}\n            {/* Its tools after",
+          "{cards}\n                {/* Its tools after",
           "<TurnTools",
           "<SavedTools",
           "<NoAiCard message={m} />",
           // The foot is the reply's last part: only the double tap's one-time hint follows it in the body (the time a
           // pull shows and the 👍 over the row are outside it).
-          "{foot}\n          </RowParts>\n          {hintNode}\n        </Animated.View>\n",
+          "{foot}\n              </RowParts>\n              {hintNode}\n            </>\n          )}\n        </RowLanes>\n",
         ]),
       ),
     ).toBe(true);
@@ -46,7 +46,7 @@ describe("a reply's tools sit last", () => {
     const row = source("MessageRow.tsx");
     const [toolsAt, footAt] = at(row, [
       "<SavedTools\n",
-      "{foot}\n          </RowParts>\n          {hintNode}\n        </Animated.View>\n",
+      "{foot}\n              </RowParts>\n              {hintNode}\n            </>\n          )}\n        </RowLanes>\n",
     ]);
     const last = row.slice(toolsAt, footAt);
     for (const card of [
@@ -475,7 +475,7 @@ describe("the secret card on the phone", () => {
     expect(card).toContain('t("secret.seeNewer")');
   });
 
-  test('the name line reads whole (never cut mid-sentence), its mark on the title\'s line, "Ver …" under the words, the deadline at the foot', () => {
+  test('the name line reads whole (never cut mid-sentence), its mark on the title\'s line, "Ver …" under the words, no deadline', () => {
     const asks = source("asks.tsx");
     const line = asks.slice(asks.indexOf("const line = well ? ("), asks.indexOf("const opened ="));
     // The title and the detail wrap whole ("Ver …" is one word on one line).
@@ -496,10 +496,8 @@ describe("the secret card on the phone", () => {
     expect(line).toContain("<Spans inline={parseInline(well.detail)} />");
     expect(asks).toContain("<Spans inline={parseInline(lead)} />");
     expect(asks).toContain("lineMark: { flexShrink: 0, width: 20, height: 20,");
-    // The fuse and the time left under the decision, never on the card's top line.
-    expect(asks).toContain('{waitsFor === "you" && expiry ? <View style={styles.expiryRow}>{expiry}</View> : null}');
-    // From the card's edge, as the buttons above it: never floating at the other end on a line of its own.
-    expect(asks).toContain('expiryRow: { flexDirection: "row", marginTop: 10 },');
+    // Nothing counts down on a request (ADR 0273): no fuse and no time left anywhere on the card.
+    for (const gone of ["expiry", "ExpiryLine", "<Fuse"]) expect([gone, asks.includes(gone)]).toEqual([gone, false]);
     expect(asks).toContain('{waitsFor && waitsFor !== "you" && !ended ? (');
   });
 });
@@ -509,7 +507,9 @@ describe("a JSON block", () => {
 
   test("reads formatted and wrapped, the text as written one press away, copy taking what shows", () => {
     const card = source("CodeCard.tsx");
-    expect(card).toContain("isJsonLang(lang) ? formatJson(text) : null");
+    expect(card).toContain("isJsonLang(lang) ? formattedJson(text) : null");
+    // Formatted once per JSON text read lately (`formatJson`), not on every mount of its row.
+    expect(card).toContain("const made = formatJson(text);");
     expect(card).toContain("<RawToggle on={raw} onPress={() => setRaw((r) => !r)} />");
     expect(card).toContain("<CopyButton text={code} />");
     expect(card).toMatch(/\{pretty \? \(\s*<View style=\{styles\.body\}>\s*<CodeText lines=\{shown\} wrap \/>/);

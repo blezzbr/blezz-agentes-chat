@@ -98,13 +98,15 @@ const projectId = process.env.EAS_PROJECT_ID ?? "8514d5b3-87e0-4980-89a0-4c692f6
 const CAMERA_USE = "To take pictures for your conversations and scan QR codes.";
 
 /**
- * Paths the app no longer has (the old Início and Conversas routes), sent to Conversas (`/`) so a stale link,
- * notification or restored URL never lands on "not found". expo-router applies these to deep links and to
- * in-app navigation alike. (`/search` is the search tab again.)
+ * Paths the app no longer has, sent where they live now so a stale link, notification or restored URL never lands on
+ * "not found": the old Início and Conversas routes to Conversas (`/`), the old Threads tab (`agenteschat://threads`)
+ * to its list, pushed over the tabs (the Drive took its tab: ADR 0035, addendum of 2026-11-29). expo-router applies
+ * these to deep links and to in-app navigation alike. (`/search` is the search tab again.)
  */
 export const LEGACY_REDIRECTS = [
   { source: "/chats", destination: "/" },
   { source: "/home", destination: "/" },
+  { source: "/threads", destination: "/conversations/threads" },
 ];
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
@@ -209,8 +211,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-splash-screen",
       {
-        // The first frame of the animated splash (src/features/launch): same image, size and background as
-        // the app (white in light), so the hand-over doesn't show. Keep LOGO in launch/logic.ts in step.
+        // The first frame of the splash (src/features/launch): same image, size and background as the app (white in
+        // light), so the hand-over doesn't show. Keep LOGO in launch/logic.ts in step.
         image: "./assets/images/splash-icon.png",
         imageWidth: 120,
         resizeMode: "contain",
@@ -231,6 +233,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     // Android release builds signed with the upload key from the environment (the Android build workflow).
     "./plugins/with-android-release-signing",
+    // Android speed, each plugin says why: a baseline profile compiled ahead of time (and installed outside Google
+    // Play), release builds without unused resources.
+    "./plugins/with-android-baseline-profile",
+    "./plugins/with-android-shrink-resources",
+    // What Android draws itself (a field's cursor and handles, a system dialog) in the app's ink, and no translucent
+    // strip over the tab bar with three-button navigation.
+    "./plugins/with-android-theme",
+    [
+      // The two brand fonts are part of the app (iOS's UIAppFonts, Android's assets/fonts), so the first screen draws
+      // with them without loading them first. Each system finds them by another name: iOS by the font's own
+      // PostScript name ("FunnelDisplay-Light", "DotoRounded-SemiBold"), Android by the file's name
+      // ("FunnelDisplay-Light", "Doto-Rond100-SemiBold").
+      "expo-font",
+      { fonts: ["./assets/fonts/FunnelDisplay-Light.ttf", "./assets/fonts/Doto-Rond100-SemiBold.ttf"] },
+    ],
     // The app icons a person may pick (ADR 0179): iOS's alternate icons and Android's launcher aliases.
     "./plugins/with-app-icons",
     [

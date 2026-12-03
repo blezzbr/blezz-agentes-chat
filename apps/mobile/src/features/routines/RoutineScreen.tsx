@@ -431,7 +431,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             ) : (
               <>
                 <GroupedHeader>{t("routines.form.kind.webhook")}</GroupedHeader>
-                <GroupedFooter>{t("routines.webhook.hidden")}</GroupedFooter>
+                <GroupedFooter>
+                  {t("common.joinSentences", { a: t("routines.webhook.hidden"), b: t("routines.webhook.nobody") })}
+                </GroupedFooter>
               </>
             )
           ) : null}
@@ -663,7 +665,12 @@ function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routi
         {words ? <FoldedBody body={words} muted /> : null}
         {link && !approval ? (
           // Nothing added above: that is where its words' "Mostrar mais" is.
-          <Pressable onPress={go} accessibilityRole="button" hitSlop={{ bottom: 13, left: 13, right: 13 }}>
+          <Pressable
+            onPress={go}
+            accessibilityRole="button"
+            hitSlop={{ bottom: 13, left: 13, right: 13 }}
+            style={({ pressed }) => (pressed ? styles.pressed : null)}
+          >
             <Text variant="footnote" tone="muted" style={styles.open}>
               {t("routines.openInChat")}
             </Text>
@@ -691,6 +698,7 @@ function RunCalls({ routine: r, run: x, count }: { routine: Routine; run: Routin
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         hitSlop={{ bottom: 13, left: 13, right: 13 }}
+        style={({ pressed }) => (pressed ? styles.pressed : null)}
       >
         <Text variant="footnote" tone="muted" style={styles.open}>
           {t(open ? "routines.runCalls.hide" : "routines.runCalls.show", { n: count })}

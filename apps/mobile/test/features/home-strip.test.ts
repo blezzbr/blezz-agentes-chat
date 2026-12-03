@@ -157,17 +157,15 @@ describe("Conversas with the strip and one list", () => {
   });
 
   test("the invitation to make the first agent waits for an empty Agents tab, agents I only edit counted", () => {
-    // Those are never ones to start (`agentStarters`), nor are their DMs listed, yet the team isn't empty; the
-    // greeting's count of who works matches the Agents tab too.
+    // Those are never ones to start (`agentStarters`), nor are their DMs listed, yet the team isn't empty.
     expect(home).toContain("const teamListed = dir.agents.some((a) => !isRightHand(a) && listsAgent(org, a));");
     expect(home).toContain("const empty = !list.loading && !failed && pinned.rows.length === 0 && !teamListed;");
-    expect(home).toContain("return a !== undefined && listsAgent(org, a) && !offline.has(id);");
   });
 
   test("every part collapses and is remembered, with the home's own keys", () => {
-    expect([...HOME_SECTIONS]).toEqual(["widgets", "pinned", "recent", "otherChannels"]);
+    expect([...HOME_SECTIONS]).toEqual(["continue", "widgets", "pinned", "recent", "otherChannels"]);
     expect(home).toContain("const { collapsed, toggle } = useCollapsedSections();");
-    for (const key of ["widgets", "pinned", "recent", "otherChannels"])
+    for (const key of ["continue", "widgets", "pinned", "recent", "otherChannels"])
       expect({
         key,
         toggles:
@@ -192,7 +190,10 @@ describe("Conversas with the strip and one list", () => {
       "<AgentFace agentId={r.with.id} size={FACE} mode={facts.face} live={live} presence orbit={ringed} />",
     );
     expect(strip).toContain('const ringed = r.kind === "dm" && r.with.type === "agent" && facts.face === "run";');
-    expect(strip).toContain("<ChannelTile size={FACE} />");
+    // A channel: who is in it, never a "#" (ADR 0159, amendment of 2026-11-29).
+    expect(strip).toContain(
+      "<GroupFace agentIds={r.face.agentIds} personIds={r.face.personIds} count={r.face.count} size={FACE} />",
+    );
     expect(strip).toMatch(/<PressScale\s+haptic=\{false\}/);
     expect(strip).toContain("<Count");
     // From the left, the first face in line with the rows' faces (the screen's 16).

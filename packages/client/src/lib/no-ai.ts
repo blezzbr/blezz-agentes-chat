@@ -283,9 +283,20 @@ export const maySetAgentAi = (
   org: Parameters<typeof can>[0],
 ) => ownsAgentMe(agent, meId) || managesAgent(agent) || can(org, "manage_credentials");
 
-/** Who connects an agent's AI, for a person who may not: its owner (`owner`, by first name) or an admin. */
-export const noAiLockedLine = (t: TFunction, name: string, owner: string | null | undefined) =>
-  owner ? t("noAi.locked", { name, owner: owner.split(" ")[0] }) : t("noAi.lockedAdmins");
+/**
+ * Who connects an agent's AI, for a person who may not: an admin, or its owner (`owner`: the person's name, said by
+ * first name, or with `ownerRoleId` the role's, ADR 0085 addendum of 2026-11-21: whoever holds it).
+ */
+export const noAiLockedLine = (
+  t: TFunction,
+  agent: { name: string; ownerRoleId?: string | null },
+  owner: string | null | undefined,
+) =>
+  !owner
+    ? t("noAi.lockedAdmins")
+    : agent.ownerRoleId
+      ? t("noAi.lockedRole", { name: agent.name, role: owner })
+      : t("noAi.locked", { name: agent.name, owner: firstName(owner) });
 
 /**
  * Who can do something about an agent with no AI: who sets its AI, and on the right hand any member, for their own
@@ -461,6 +472,15 @@ export function devicePlanName(t: TFunction, view: AiAccounts | undefined, machi
   const choice = planOfAccount({ kind: a.kind, provider: "provider" in a ? a.provider : null });
   return [planLabel(t, choice), planWordOf(a.plan)].filter(Boolean).join(" ");
 }
+/**
+ * The plans named alone: Claude and ChatGPT go by their maker's name, and which of their plans works needs no line
+ * (where they are offered, the step asks for the AI the person already pays for). The coding plans keep their tiers,
+ * which are what tells them apart.
+ */
+const NAMED_ALONE: ReadonlySet<PlanChoice> = new Set(["claude", "chatgpt"]);
+/** A plan's line in the lists and under its panel's name: its tiers, or null for one named alone (`NAMED_ALONE`). */
+export const planTiers = (t: TFunction, choice: PlanChoice): string | null =>
+  NAMED_ALONE.has(choice) ? null : t(`connectAi.plan.${choice}.tiers`);
 /** A plan's name in its panel, as its maker sells it: "Your Claude plan", "GLM Coding Plan"… */
 export const planTitle = (t: TFunction, choice: PlanChoice) =>
   isPlanId(choice) ? CODING_PLANS[choice].name : t(`connectAi.plan.${choice}.title`);
