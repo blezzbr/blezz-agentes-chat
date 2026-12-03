@@ -438,4 +438,3 @@ any other agent here, and that one simple choice beats a page of rules.
   where no agent lives on a computer a person brought, nothing changes.
 - A seat on a person's laptop is offline when the laptop is. Its runs say so in one line, with the workspace's
   computer as the way out.
-

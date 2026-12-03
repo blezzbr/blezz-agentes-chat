@@ -189,4 +189,3 @@ workspace's group has only its owner, so its face stays its agents. Wherever the
 would go (the home's rows and Favoritos, the switcher, Search, a channel's menu and options), it reads the face off the
 channel list (`ChannelTile` with its `channelId`); until the list knows it, a quiet tile with the people mark, never a
 `#`. The web keeps its `#` for a team's channels.
-
