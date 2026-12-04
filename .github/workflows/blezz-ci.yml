@@ -55,7 +55,12 @@ jobs:
         run: |
           read -r -a suites <<< "$TEST_SUITES"
           for suite in "${suites[@]}"; do
-            bun test "$suite"
+            if [[ "$suite" == apps/server/test/runner ]]; then
+              # Match upstream's per-file isolation for runner tests that spawn processes.
+              bun test --parallel "$suite"
+            else
+              bun test "$suite"
+            fi
           done
       - name: Check deployment scripts
         if: steps.changes.outputs.ops == 'true'

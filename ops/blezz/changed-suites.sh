@@ -10,9 +10,9 @@ if changed '^(apps/server/|packages/(engine|adapters|db|config|providers|modules
   if changed '^(apps/server/(src/|test/[^/]+\.test\.)|packages/(engine|adapters|db|config|providers|modules)/|patches/|package.json$|bun.lock$|bunfig.toml$)'; then
     tests+=(packages/engine/test/machine-accounts.test.ts)
   fi
-  if changed '^(apps/server/(runner/|test/runner/)|packages/(adapters|config|providers)/|patches/|package.json$|bun.lock$|bunfig.toml$)'; then
-    tests+=(apps/server/test/runner)
-  fi
+fi
+if changed '^(apps/server/(runner/|test/runner/)|packages/(adapters|config|providers)/|patches/|package.json$|bun.lock$|bunfig.toml$|ops/blezz/changed-suites\.sh$|\.github/workflows/blezz-ci\.yml$)'; then
+  tests+=(apps/server/test/runner)
 fi
 if changed '^(packages/(client|live|i18n|tokens)/|patches/|package.json$|bun.lock$|bunfig.toml$)'; then
   for package in client live i18n tokens; do
