@@ -57,8 +57,8 @@ jobs:
         run: |
           read -r -a suites <<< "$TEST_SUITES"
           for suite in "${suites[@]}"; do
-            if [[ "$suite" == apps/server/test/runner ]]; then
-              # Match upstream's per-file isolation for runner tests that spawn processes.
+            if [[ -d "$suite" ]]; then
+              # Match upstream's per-file isolation when running a group of tests.
               bun test --parallel "$suite"
             else
               bun test "$suite"
