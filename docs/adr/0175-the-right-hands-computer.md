@@ -508,4 +508,3 @@ owner decided that every run for the same person works in one folder, keeping di
   person joins, their turns start beside the holder's files without a way to open them. On a one-user computer people
   are kept apart by the runner's paths and the agent's instructions, not by the OS (unchanged by this addendum).
 - A runner older than protocol 105 ignores the new fields: each seat keeps its own folder there until it updates.
-

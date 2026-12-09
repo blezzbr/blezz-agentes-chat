@@ -44,10 +44,12 @@ import {
 } from "../../src/features/roles/logic";
 import { SETTINGS_SECTIONS, visibleSections } from "../../src/features/settings/logic";
 import { ICON_NAMES } from "../../src/ui/icons.data";
-import { GROUPED_ROW, TOUCH } from "../../src/ui/rhythm";
 import { ditherPaths, roleMarkFit, roleMarkIcon } from "../../src/ui/role-mark";
+import "../app-state";
 import { pushedByDefault } from "../main-stack";
 import { agent, translator } from "./fixtures";
+
+const { GROUPED_ROW, TOUCH } = await import("../../src/ui/rhythm");
 
 const APP = join(import.meta.dir, "..", "..", "app", "(app)", "(main,sheet)");
 const SRC = join(import.meta.dir, "..", "..", "src");
