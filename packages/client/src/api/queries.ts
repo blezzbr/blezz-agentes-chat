@@ -192,6 +192,7 @@ import type {
   JevKey,
   JevKeyInput,
   JoinRequest,
+  LinkPreview,
   LocalSpeech,
   Machine,
   MachineAccessReduce,
@@ -592,6 +593,55 @@ function onQueryEvent(cache: QueryCache, hash: string, types: readonly QueryEven
 }
 export const useAuthConfig = () => useQuery(authConfigQuery(useApi()));
 
+/** When this app started: a `me` from before it is the device's snapshot (`snapshot.ts`), not the server's answer. */
+const STARTED_AT = Date.now();
+
+/**
+ * Who the apps' trackers run for (ADR 0274), as the server said since this app started: the snapshot's `me` may be from
+ * before they turned it off elsewhere, or from a place where nobody asks first. `personId` undefined: not known yet
+ * (the server didn't answer); null: nobody is signed in.
+ */
+export function useAnalyticsPerson() {
+  const { data, dataUpdatedAt } = useMe();
+  const known = data !== undefined && dataUpdatedAt >= STARTED_AT;
+  const user = data?.user;
+  return {
+    personId: known ? (user?.id ?? null) : undefined,
+    allows: user?.productAnalytics !== false,
+    unasked: user?.productAnalyticsAsk === true,
+  };
+}
+
+/**
+ * The person's product analytics switch (ADR 0274; the onboarding's line, the account's settings): `shown` only where
+ * the server collects, `on` as `me` says it, `ask` while the law wants their yes first and they didn't answer. Turning it
+ * off stops at once, before the server answers (a save that fails puts it back); turning it on waits for the server to
+ * have their yes.
+ */
+export function useAnalyticsSwitch() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const shown = Boolean(useAuthConfig().data?.analytics);
+  const user = useMe().data?.user;
+  const on = user?.productAnalytics !== false;
+  const ask = user?.productAnalyticsAsk === true;
+  const put = (choice: Pick<Me["user"], "productAnalytics" | "productAnalyticsAsk">) => {
+    const now = qc.getQueryData<Me>(keys.me);
+    if (now) qc.setQueryData<Me>(keys.me, { ...now, user: { ...now.user, ...choice } });
+  };
+  const chosen = (value: boolean) => put({ productAnalytics: value, productAnalyticsAsk: false });
+  const save = useMutation({
+    mutationFn: (value: boolean) => api.account.setProductAnalytics(value),
+    onMutate: (value) => {
+      if (!value) chosen(false);
+      return { productAnalytics: on, productAnalyticsAsk: ask };
+    },
+    onSuccess: (_r, value) => chosen(value),
+    onError: (_e, _value, was) => was && put(was),
+  });
+  return { shown, on, ask, set: (value: boolean) => save.mutate(value), saving: save.isPending };
+}
+
 /**
  * My outside chat surface and links (ADR 0187), asked only where the server bridges one. Live through
  * `surface_link.changed` (`applyUnreadEvent`). `surfaceRowOf` (lib/surface-links) turns it into what the row shows.
@@ -729,6 +779,8 @@ export const useProblemReportPreview = (input: ProblemReportPreviewInput, enable
     queryKey: ["problem-report", input] as const,
     queryFn: () => api.system.previewProblemReport(input),
     enabled,
+    // A changed input keeps the report on screen until the new one comes (`isPlaceholderData`): nothing jumps.
+    placeholderData: (prev) => prev,
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -3846,11 +3898,13 @@ export function useStartGitHubAppManifest() {
 }
 
 /** Starts linking my GitHub account through the server's GitHub App: the page to open, which sends me to GitHub. */
+/** Starts linking; its callers say why it was refused (`github_app.callback_missing` opens the way to fix it). */
 export function useStartGitHubLink() {
   const api = useApi();
   return useMutation({
     mutationFn: (input: { returnTo: string; handover?: boolean }) =>
       api.githubApp.startLink(input.returnTo, input.handover),
+    meta: { silent: true },
   });
 }
 
@@ -3877,6 +3931,17 @@ export function useUnlinkSignIn() {
 }
 
 /** The server's owner removes the app made from Settings: every workspace's view of it changes. */
+/** The server's owner says the new callback URL is on the app on GitHub: every workspace's GitHub panel reads again. */
+export function useAddGitHubAppCallback() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.githubApp.addCallback(),
+    onSuccess: () =>
+      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "github-app" }),
+  });
+}
+
 export function useRemoveGitHubAppSettings() {
   const api = useApi();
   const qc = useQueryClient();
@@ -4901,6 +4966,16 @@ export const useAgentPlanUsage = (orgId: string, agentId: string) => {
   });
 };
 
+/** The agent's "Desempenho": its last seven days against its usual week. Only its owner and admins may ask. */
+export const useAgentPerformance = (orgId: string, agentId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.agentPerformance(orgId, agentId),
+    queryFn: () => api.agents.performance(orgId, agentId),
+    enabled,
+  });
+};
+
 export const usePlatformKey = (orgId: string) => {
   const api = useApi();
   return useQuery({
@@ -5870,6 +5945,30 @@ export function useApplyProposal(orgId: string) {
   });
 }
 
+/**
+ * A choice on the right hand's rule card (`RuleChoiceCard`): its rows applied and the card's others refused, as the
+ * viewer, or `undo` putting back what it applied. Rows are decided one by one: one that fails stops there and the card
+ * reads the rest as they are.
+ */
+export function useDecideProposals(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (d: { accept?: string[]; refuse?: string[]; undo?: string[] }) => {
+      const rows: Proposal[] = [];
+      for (const id of d.accept ?? []) rows.push(await api.proposals.accept(orgId, id));
+      for (const id of d.refuse ?? []) rows.push(await api.proposals.refuse(orgId, id));
+      for (const id of d.undo ?? []) rows.push(await api.proposals.undo(orgId, id));
+      return rows;
+    },
+    onSuccess: (rows) => {
+      for (const row of rows) editProposals(qc, orgId, patchIn<Proposal>(row.id, row));
+      refreshAccepted(qc, orgId, rows);
+    },
+    onSettled: () => void refreshProposals(qc, orgId),
+  });
+}
+
 /** People, files and today's uploads against the workspace's limits (ADR 0079): any member. */
 export const useWorkspaceLimits = (orgId: string, enabled = true) => {
   const api = useApi();
@@ -6506,7 +6605,7 @@ function issueEdits(orgId: string, id: string, patch: (issue: Issue) => Issue | 
  * project its name and colour. New criteria wait for the answer (their ids are the server's).
  */
 function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
-  const { criteria: _criteria, columnId, projectId, removeFiles, ...same } = patch;
+  const { criteria: _criteria, columnId, projectId, removeFiles, afterIssueId, ...same } = patch;
   const columns = qc.getQueryData<IssueColumn[]>(keys.issueColumns(orgId)) ?? [];
   const projects = qc.getQueryData<IssueProjects>(keys.issueProjects(orgId))?.projects ?? [];
   return (issue: Issue): Issue => {
@@ -6521,6 +6620,8 @@ function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
     if (projectId === null) next.project = null;
     else if (projectId !== undefined) next.project = projects.find((p) => p.id === projectId) ?? issue.project;
     if (removeFiles?.length) next.artifacts = issue.artifacts.filter((f) => !removeFiles.includes(f.id));
+    // Taking the order off shows at once; a new one waits for the server, which names the task it waits on.
+    if (afterIssueId === null) next.after = null;
     return next;
   };
 }
@@ -6843,6 +6944,8 @@ export const useRuleParse = (orgId: string, phrase: string, enabled: boolean, ti
     queryFn: () => api.routines.parseRule(orgId, phrase, timezone),
     enabled,
     staleTime: Number.POSITIVE_INFINITY,
+    // Each keystroke's phrase keeps the last rule shown until its own comes.
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -7402,6 +7505,9 @@ export const useSetupPreview = (orgId: string, setup: AgentSetup | null, agentId
     queryFn: () => api.agents.applySetup(orgId, { setup: setup as AgentSetup, agentIds: [...agentIds], preview: true }),
     enabled: setup !== null && agentIds.length > 0,
     retry: false,
+    // Another model or account keeps the last preview on screen until the new one comes (`isPlaceholderData`, shown
+    // dimmed): the list never unmounts and the dialog never shrinks under the pointer.
+    placeholderData: (prev) => prev,
     // Each run walks every agent through its rules: once per opening is enough.
     refetchOnWindowFocus: false,
   });
@@ -8311,11 +8417,15 @@ export function useThreadRange(orgId: string, thread: ThreadInfo | undefined, en
   });
 }
 
-/** After a change: lists, the thread, and both conversations (markers, moved messages). */
+/**
+ * After a change: lists, the thread, both conversations (markers, moved messages) and the task manager, which lists
+ * the work in it (closing may have stopped it).
+ */
 function refreshThread(qc: ReturnType<typeof useQueryClient>, orgId: string, thread: ThreadInfo, gone = false) {
   if (gone) qc.removeQueries({ queryKey: keys.threadInfo(orgId, thread.id) });
   else qc.setQueryData(keys.threadInfo(orgId, thread.id), thread);
   void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
+  readList(qc, `${orgId}:task-manager`, { queryKey: keys.taskManager(orgId) });
   for (const channelId of new Set([thread.channelId, thread.context?.channelId].filter(Boolean) as string[])) {
     void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
   }
@@ -8993,7 +9103,8 @@ function part<
     | "actions"
     | "actionCards"
     | "agentForYou"
-    | "gifs",
+    | "gifs"
+    | "links",
 >(api: ApiClient, name: K): NonNullable<ApiClient[K]> {
   const value = api[name];
   if (!value) throw new Error(`This API client has no ${name}`);
@@ -9739,6 +9850,8 @@ export function useStopTasks(orgId: string) {
     onSettled: () => {
       readList(qc, `${orgId}:task-manager`, { queryKey: keys.taskManager(orgId) });
       void qc.invalidateQueries({ queryKey: keys.working(orgId) });
+      // A thread's work is these tasks (`ThreadInfo.working`): its chip and the Threads tabs follow at once.
+      void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
     },
   });
 }
@@ -9859,6 +9972,30 @@ export function useGifSearch(
     // The words already on screen stay while the next search loads (no flash of the empty state).
     placeholderData: (prev) => prev,
   });
+}
+
+/** How long a link's card is kept by the app: the server keeps it a day, and a page's words rarely change. */
+const LINK_PREVIEW_KEPT_MS = 60 * 60_000;
+
+/**
+ * The card of an address in a message (ADR 0278), read through our server; null while it comes, when there is nothing
+ * to show, and where this server has no previews. Asked once an hour at most per address and message, never again on a
+ * refusal.
+ */
+export function useLinkPreview(orgId: string | null | undefined, url: string, messageId: string): LinkPreview | null {
+  const api = useApi();
+  const { data } = useQuery({
+    queryKey: keys.linkPreview(orgId ?? "", url, messageId),
+    queryFn: () => part(api, "links").preview(orgId ?? "", url, messageId),
+    enabled: Boolean(orgId && api.links),
+    staleTime: LINK_PREVIEW_KEPT_MS,
+    gcTime: LINK_PREVIEW_KEPT_MS,
+    retry: false,
+    refetchOnWindowFocus: false,
+    // A card that doesn't come is no error the person needs to see.
+    meta: { quiet: true },
+  });
+  return data?.preview ?? null;
 }
 
 // ── Databases (ADR 0039) ────────────────────────────────────────────────────
@@ -10002,6 +10139,8 @@ export const useApps = (orgId: string, all = false, pollMs: number | false = fal
     queryKey: keys.apps(orgId, all),
     queryFn: () => api.apps.list(orgId, all),
     refetchInterval: pollMs,
+    // "Show all" keeps the shorter list on screen until the whole one comes.
+    placeholderData: (prev) => prev,
   });
 };
 

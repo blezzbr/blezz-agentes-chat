@@ -143,7 +143,8 @@ describe("saving forms", () => {
     // One toast for the result, one for a failure.
     expect(setup.match(/toast\(\{/g)).toHaveLength(2);
     expect(setup).toContain('...(rest.length > 0 ? { subtitle: rest.join(" ") } : {}),');
-    expect(setup).toMatch(/loading=\{busy\}\s+disabled=\{chosen\.length === 0\}/);
+    // It waits too while the preview of another AI is on its way.
+    expect(setup).toMatch(/loading=\{busy\}\s+disabled=\{chosen\.length === 0 \|\| preview\.isPlaceholderData\}/);
   });
 
   test("a device code's Copied says Copy again after a moment, with a tap of success; Start spins in place", () => {
@@ -157,12 +158,12 @@ describe("saving forms", () => {
   });
 
   test("Next goes on to the next field, the keyboard up between them", () => {
+    // The new agent's card: Next on its name goes on to what it will do (its @ follows the name, ADR 0164).
     const create = src("agents/NewAgentScreen.tsx");
     expect(create).toMatch(
-      /returnKeyType="next"\s+submitBehavior="submit"\s+onSubmitEditing=\{\(\) => \{\s+toHandle\.current = true;\s+nameDone\(\);/,
+      /returnKeyType="next"\s+submitBehavior="submit"\s+onSubmitEditing=\{\(\) => \{\s+nameDone\(\);\s+whatField\.current\?\.focus\(\);/,
     );
-    expect(create).toContain("handleField.current?.focus();");
-    expect(create).toContain("ref={handleField}");
+    expect(create).toContain("ref={whatField}");
     expect(src("agents/HandleInput.tsx")).toContain("ref={ref}");
     const suggest = src("members/SuggestPerson.tsx");
     expect(suggest).toMatch(/returnKeyType="next"\s+submitBehavior="submit"/);
@@ -182,9 +183,13 @@ describe("members", () => {
     expect(src("members/JoinRequestsScreen.tsx")).toContain("<LoadFailed");
   });
 
-  test("Remove and Leave confirm at once: what goes with the person is read as the row's menu opens", () => {
+  test("Remove and Leave confirm at once: what goes with the person is read as the finger lands on the row's menu", () => {
     const page = src("members/MembersPage.tsx");
-    expect(page).toContain("if (removes) void qc.prefetchQuery(removalQuery(api, orgId, m.userId));");
+    expect(page).toContain(
+      "const willOpen = useLatest((m: Person) => void qc.prefetchQuery(removalQuery(api, orgId, m.userId)));",
+    );
+    expect(page).toContain("...(removable ? { onOpen: () => onOpen(m) } : {}),");
+    expect(src("../ui/Grouped.tsx")).toContain("{...(actions.onOpen ? { onTouchStart: actions.onOpen } : {})}");
     expect(page).toContain("preview = await qc.fetchQuery(removalQuery(api, orgId, m.userId));");
     expect(page).not.toContain("staleTime: 0");
   });

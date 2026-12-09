@@ -84,6 +84,7 @@ import {
 import { linePrompt } from "./reporting";
 import { wikiPersonOf } from "./requester";
 import { isRightHand, readsAlone, rightHandPerson } from "./right-hand";
+import { autoPostNote } from "./right-hand-proactive";
 import { rightHandPrompt } from "./right-hand-prompt";
 import { seatPlace } from "./right-hand-seats";
 import { isRoutineRoomKey, type RoutineBrief, routineAccessOf, routineBriefOf, routineReportOf } from "./routine-brief";
@@ -287,8 +288,15 @@ export function approvalsLine(level: ApprovalsLevel, personal: boolean): string 
     level === "always"
       ? " A coding CLI's own shell and edit tools on your computer only read for you: make each change with write_file or run_code and its `why`, and it waits like any other."
       : "";
-  return `- ${waits}; you will be told the outcome.${computer} Write your findings and why you ask as text in the same response as the call: only that text is posted with the request, and without it the person sees an empty request. ${ASK_APPROVALS_TOGETHER} ${request}`;
+  return `- ${waits}; you will be told the outcome.${computer} ${STOP_ASKING_LINE} Write your findings and why you ask as text in the same response as the call: only that text is posted with the request, and without it the person sees an empty request. ${ASK_APPROVALS_TOGETHER} ${request}`;
 }
+
+/**
+ * A rule people gave stands in for the agent's own asking only (ADR 0120); the Tool Gateway never reads memory, so a
+ * person who tells an agent to stop asking gets the real control too, never a promise the next card breaks.
+ */
+const STOP_ASKING_LINE =
+  'A rule or memory never stops a tool\'s approval card, only its "Aprovar sempre" or your approvals level, which a person applies: told to stop asking, also offer `request_settings_change` (always_approve), and never say the card is gone before it is applied.';
 
 /**
  * Several actions that each need a person's approval are asked in one go: they show as one card the person
@@ -355,6 +363,8 @@ type ActionRow = {
 /** At most this many lines of "Recent actions" and of "Your recent work", after repeats are folded. */
 const RECENT_ACTIONS_MAX = 12;
 const WORK_ELSEWHERE_MAX = 10;
+/** Of "Recent actions" and of "Your recent work", the steps of at most this many latest runs are read. */
+export const RECENT_RUNS_READ = 50;
 
 /**
  * The same call with the same result, repeated (a routine checking every 30
@@ -378,6 +388,7 @@ const QUIET_TOOLS = [
   "product_help",
   "notebook_write",
   "ask_user",
+  "ask_location",
   "react",
   // The line before slow work (ADR 0207) is in its conversation already.
   "say_now",
@@ -767,11 +778,18 @@ export const liveFilesLine = (images: boolean) =>
   [
     "- Data people keep editing (a budget, a tracker, a list) goes in a spreadsheet (create_spreadsheet, formulas in English), not a Markdown table; slides in create_presentation; ideas and images side by side in create_canvas; documents (create_artifact kind document) are live: change them with edit_document. A message carrying a live file: work in that file with its read_ and edit_ tools.",
     ` A picture in a live file (add_image): an SVG you write for an icon, a logo, a diagram or a drawing; image_search, then its \`url\`, for a real photo${images ? "; generate_image for new artwork" : ""}.`,
-    " A designed slide or diagram (a brand's fonts and colors, cards, badges, icons): add_html, which makes pieces people edit; never a screenshot of a page in a live file.",
+    " A designed slide or diagram (a brand's fonts and colors, cards, badges, icons): add_html, which makes pieces people edit; never a screenshot of a page in a live file. On a canvas it is a screen that keeps its markup: change it with edit_html, never draw it again; a team's existing page: open it in your browser and capture_page, never redraw it by eye.",
     images
       ? " generate_image posts pictures here (or on a canvas you name) within your budget: prefer it to an image tool of your own. A canvas of pictures from the conversation: create_canvas with their file ids."
       : "",
   ].join("");
+
+/**
+ * What every agent knows of the app it works in, on every brain: a few words in the cached workspace block. The help
+ * pages (`product_help`) hold the rest, so this stays a map, not a manual.
+ */
+export const PRODUCT_TOUR =
+  "People reach agents in channels, threads and DMs, on the web, desktop and phone. The sidebar opens Inbox, Approvals, Tasks, Wiki, Drive, Calendar, Routines, Dashboards, Skills and Team; Settings holds members, AI accounts, connected apps, devices and each agent's access.";
 
 /**
  * Builds the fixed context of a run (ADR 0008): organization context,
@@ -1104,40 +1122,27 @@ export async function buildRunContext(
   const quotedId = typeof quoted === "string" ? quoted : null;
   // A channel's conversations: its main timeline (runs asked there answer there) and each thread.
   const sameConversation = flat ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
+  // Each half reads the steps of its latest runs only, found through the runs' own indexes: joined first, the steps
+  // of every run of a busy conversation (or of an agent's 14 days) were read and sorted to keep the last few.
   const actionRows = rowsOf<ActionRow>(
-    await db.execute(sql`with here_readers as materialized ${channelReadersSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`)}
-      (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id,
-          ${confidentialThreadSql(sql`r.org_id`, sql`r.thread_root_id`)} as confidential
-        from agent_run_steps s
-        join agent_runs r on r.id = s.run_id
-        join agents a on a.id = r.agent_id
-        join channels c on c.id = r.channel_id
-        where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
-          ${
-            channel.kind !== "channel"
-              ? sql``
-              : quotedId
-                ? sql`and (${sameConversation} or r.id = (select q.agent_run_id from messages q
-                    where q.id = ${quotedId}::uuid and q.org_id = ${run.orgId}::uuid))`
-                : sql`and ${sameConversation}`
-          }
-          and r.id <> ${run.id}::uuid and s.kind = 'tool_result'
-        order by s.created_at desc limit 40)
-      union all
-      (select s.data, s.created_at, null as handle, true as elsewhere, c.kind, c.name, r.id as run_id,
-          ${confidentialThreadSql(sql`r.org_id`, sql`r.thread_root_id`)} as confidential
-        from agent_run_steps s
-        join agent_runs r on r.id = s.run_id
+    await db.execute(sql`with here_readers as materialized ${channelReadersSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`)},
+      here_runs as materialized (
+        (select r.id from agent_runs r
+          where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
+            ${channel.kind !== "channel" ? sql`` : sql`and ${sameConversation}`}
+          order by r.created_at desc limit ${RECENT_RUNS_READ})
+        ${
+          channel.kind === "channel" && quotedId
+            ? sql`union select q.agent_run_id from messages q where q.id = ${quotedId}::uuid and q.org_id = ${run.orgId}::uuid
+                and q.agent_run_id is not null`
+            : sql``
+        }),
+      elsewhere_runs as materialized (
+        select r.id from agent_runs r
         join channels c on c.id = r.channel_id
         where r.org_id = ${run.orgId}::uuid and r.agent_id = ${agent.id}::uuid
           and r.created_at > now() - interval '14 days'
           and ${workedFor && !options.routine && !background ? sql`true` : sql`false`}
-          and s.kind = 'tool_result'
-          and coalesce(s.data->>'name', '') not in (${sql.join(
-            QUIET_TOOLS.map((n) => sql`${n}`),
-            sql`, `,
-          )})
-          and coalesce((s.data->>'isError')::boolean, false) = false
           and not (r.channel_id = ${run.channelId}::uuid
             ${channel.kind !== "channel" ? sql`` : sql`and ${sameConversation}`})
           and exists (select 1 from channel_members m
@@ -1146,6 +1151,30 @@ export async function buildRunContext(
           -- private channel shows only if they all read it there too.
           and ((c.kind = 'channel' and c.visibility = 'public') or not exists (
             select 1 from here_readers h where not ${channelReaderSql(sql`r.channel_id`, sql`h.user_id`)}))
+        order by r.created_at desc limit ${RECENT_RUNS_READ})
+      (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id,
+          ${confidentialThreadSql(sql`r.org_id`, sql`r.thread_root_id`)} as confidential
+        from here_runs hr
+        join agent_runs r on r.id = hr.id
+        join agent_run_steps s on s.run_id = r.id
+        join agents a on a.id = r.agent_id
+        join channels c on c.id = r.channel_id
+        where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
+          and s.kind = 'tool_result'
+        order by s.created_at desc limit 40)
+      union all
+      (select s.data, s.created_at, null as handle, true as elsewhere, c.kind, c.name, r.id as run_id,
+          ${confidentialThreadSql(sql`r.org_id`, sql`r.thread_root_id`)} as confidential
+        from elsewhere_runs er
+        join agent_runs r on r.id = er.id
+        join agent_run_steps s on s.run_id = r.id
+        join channels c on c.id = r.channel_id
+        where s.kind = 'tool_result'
+          and coalesce(s.data->>'name', '') not in (${sql.join(
+            QUIET_TOOLS.map((n) => sql`${n}`),
+            sql`, `,
+          )})
+          and coalesce((s.data->>'isError')::boolean, false) = false
         order by s.created_at desc limit 30)`),
   );
   // A result read from outside never shows here (ADR 0117): only that the tool read it. Nor does anything a run of
@@ -1394,8 +1423,8 @@ export async function buildRunContext(
     {
       text: [
         personal
-          ? `You work in "${org.name}" on agentes.chat, a personal workspace: one person, and maybe their family, with the AI agents that help them with their life and work. The app shows its channels to them as group conversations.`
-          : `You work in "${org.name}" on agentes.chat, a workspace where people and AI agents work together.`,
+          ? `You work in "${org.name}" on agentes.chat, a personal workspace: one person, and maybe their family, with the AI agents that help them with their life and work. The app shows its channels to them as group conversations. ${PRODUCT_TOUR}`
+          : `You work in "${org.name}" on agentes.chat, a workspace where people and AI agents work together. ${PRODUCT_TOUR}`,
         org.context.trim() ? `# About ${personal ? "the person" : "the organization"}\n${org.context.trim()}` : "",
         teamMemory,
         options.workspaceComputer ? workspaceComputerText(options.workspaceComputer) : "",
@@ -2993,12 +3022,14 @@ export function toTurns(
       if (last && last.role === role) last.parts.push({ id: m.id, text });
       else turns.push({ role, parts: [{ id: m.id, text }] });
     }
-    // Its own sticker or GIF, the files it attached, someone undoing (or redoing) what this reply did, or its
-    // mention missing an agent that wasn't here: news for the agent, on the people's side.
+    // Its own sticker or GIF, the files it attached, that the server posted it in its name, someone undoing (or
+    // redoing) what this reply did, or its mention missing an agent that wasn't here: news for the agent, on the
+    // people's side.
     const news = own
       ? [
           media ? ownMediaNote(media, names) : "",
           ownFilesNote(m.meta),
+          autoPostNote(m),
           options.origins?.get(m.id) ?? "",
           notes,
           m.id === latestOwn ? unreachedLine(m.meta, options.canAddAgents === true) : "",

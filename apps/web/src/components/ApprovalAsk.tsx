@@ -39,15 +39,13 @@ import {
   decisionOutcome,
   requesterDecidesLine,
 } from "@agenteschat/client/lib/approval-words";
-import { changesWhenAsks } from "@agenteschat/client/lib/approvals-level";
 import { daysBetween, formatTime, nextLabel, whenAt } from "@agenteschat/client/lib/format";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Button, cx, type IconName } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AheadLine, ApproveAlways, CancelAhead } from "@/components/ApprovalItem";
-import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
+import { AheadLine, ApprovalMore, CancelAhead } from "@/components/ApprovalItem";
 import { hasOwnMark } from "@/components/ConnectorIcon";
 import { useOrg } from "@/components/org-context";
 import { inlineWords, Markdown } from "@/lib/markdown";
@@ -61,7 +59,7 @@ import {
   RefuseBox,
   useApprovalVia,
 } from "@/pages/ApprovalsPage";
-import { type RequestAnswer, RequestCard, useExpired } from "./RequestCard";
+import { type RequestAnswer, RequestCard, RequestResultMark, useExpired } from "./RequestCard";
 
 /** The warning line's icon, by what it warns of. */
 const WARNING_ICON: Record<ApprovalWarning, IconName> = {
@@ -136,10 +134,11 @@ export function useOwnerName(approval: Approval | undefined, agent: Agent | unde
 /**
  * An approval waiting in the conversation, as a request card: the agent's words, what will happen drawn as an
  * attachment's cover (an email as it will go out), the exact action on its line with the app's
- * mark, "Ver o e-mail" / "Ver detalhes" opening it whole in the preview's place (with where it came from), then Approve
- * (held for high risk), "Aprovar sempre" where offered (what it covers on a line under the buttons) and "Agora não"
- * (which asks why, kept as a lesson), in one row under the text, and the fuse to its expiry. Who can't decide sees who it waits for.
- * Decided, expired or canceled, it is the same card: who decided and when where the buttons were.
+ * mark, "Ver o e-mail" / "Ver detalhes" opening it whole in the preview's place (with where it came from), then one row
+ * under the text: Approve (held for high risk), "Agora não" (which asks why, kept as a lesson) and the ⋯ holding
+ * "Aprovar sempre" where offered and "Mudar quando perguntar" (`ApprovalMore`). Who can't decide sees who it waits for.
+ * Decided, expired or canceled, it is the same card with what it does still on it: who decided and when where the
+ * buttons were.
  */
 export function ApprovalAsk({
   approval: row,
@@ -177,12 +176,13 @@ export function ApprovalAsk({
   const glance = useApprovalGlance(approval);
   const email = approval.email;
   const letter = approvalLetter(approval);
-  // Waiting, the card shows what will change; decided, only what it was and how it ended, the rest behind "Ver …".
-  const preview = !pending ? undefined : email || letter ? (
-    <ApprovalPreview approval={approval} />
-  ) : glance.change ? (
-    <ApprovalChange change={glance.change} />
-  ) : undefined;
+  // What it changes (an email as it goes, the text it writes) stays once decided: what was approved is still there.
+  const preview =
+    email || letter ? (
+      <ApprovalPreview approval={approval} />
+    ) : glance.change ? (
+      <ApprovalChange change={glance.change} />
+    ) : undefined;
   return (
     <RequestCard
       id={approval.id}
@@ -208,8 +208,6 @@ export function ApprovalAsk({
           ? undefined
           : approvalAnswer(t, i18n.language, approval, me.user.id, members, approvalLine([approval], known))
       }
-      // No kind line: the title says what it asks.
-      kindless
       heading={{
         title: glance.title,
         where: glance.card.card ?? undefined,
@@ -220,7 +218,7 @@ export function ApprovalAsk({
       warning={pending ? glance.warning : undefined}
       headless={summary}
       preview={preview}
-      more={email ? t("approval.seeEmail") : pending && glance.change ? t("approval.seeAll") : t("approval.seeDetails")}
+      more={email ? t("approval.seeEmail") : glance.change ? t("approval.seeAll") : t("approval.seeDetails")}
       details={
         <>
           {glance.change && <ApprovalChange change={glance.change} />}
@@ -239,17 +237,12 @@ export function ApprovalAsk({
             <Button size="sm" onClick={() => setRefusing(true)}>
               {t("approval.refuse")}
             </Button>
-            <ApproveAlways approval={approval} agent={agent} />
+            <ApprovalMore approval={approval} agent={agent} />
           </>
         )
       }
       // No countdown (ADR 0273): when it runs out shows in its details and on the card once it has.
       end={tail}
-      under={
-        !refusing && agent && changesWhenAsks(agent, approval) ? (
-          <WhenAsksLink approval={approval} agent={agent} />
-        ) : undefined
-      }
       what={glance.title}
       locked={deciding}
     />
@@ -427,8 +420,6 @@ export function ApprovalGroupAsk({
       label={t("approval.group")}
       mine={mine}
       ended={dated ? "dated" : waiting.length === 0}
-      // No kind line: each request's title says what it asks.
-      kindless
       waitingFor={waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
       lead={why ?? approvalAskLine(t, mine, waiting.length || items.length)}
       object={one ? { title: runHead(t, one, agent), more: t("approval.run.show") } : undefined}
@@ -471,18 +462,16 @@ export function ApprovalGroupAsk({
       }
       // No countdown (ADR 0273).
       end={tail}
-      under={
-        decider && agent && changesWhenAsks(agent, decider) ? (
-          <WhenAsksLink approval={decider} agent={agent} />
-        ) : undefined
-      }
       what={one ? runHead(t, one, agent) : approvalAskLine(t, mine, waiting.length)}
       locked={deciding}
     />
   );
 }
 
-/** A run's decision: "Aprovar todos", "Aprovar sempre" where its kind offers it, "Agora não para todos". */
+/**
+ * A run's decision: "Aprovar todos", "Agora não para todos", then its ⋯: "Aprovar sempre" where its kind offers it and
+ * "Mudar quando perguntar".
+ */
 function RunActions({
   run,
   items,
@@ -496,10 +485,19 @@ function RunActions({
 }) {
   const { t } = useTranslation();
   const lead = run.find((a) => always.has(a.id) && a.canDecide);
+  const decider = lead ?? run.find((a) => a.status === "pending" && a.canDecide);
   return (
-    <ApproveAll items={run} label={t("approval.run.approve")}>
-      {lead && <ApproveAlways approval={lead} agent={agent} also={approveAlwaysAlso(items, lead)} />}
-    </ApproveAll>
+    <>
+      <ApproveAll items={run} label={t("approval.run.approve")} />
+      {decider && (
+        <ApprovalMore
+          approval={decider}
+          agent={agent}
+          always={Boolean(lead)}
+          also={approveAlwaysAlso(items, decider)}
+        />
+      )}
+    </>
   );
 }
 
@@ -546,7 +544,7 @@ function RunItem({
  * One request on a shared card, one row: its title, then where it acts in words (`approvalDetail`: a connector's place
  * after its mark at the text's size, else its service's name; never the values it runs with, which "See details" shows),
  * its own why and origin where they differ from the card's lead, "See details" under them, and its own decision at the
- * row's right end while it waits ("Always approve" on the first of its kind). Decided, it folds to its title and how it
+ * row's right end while it waits, its ⋯ holding "Always approve" on the first of its kind. Decided, it folds to its title and how it
  * ended in that state's color, with when once the card is `dated`.
  */
 function GroupItem({
@@ -606,12 +604,12 @@ function GroupItem({
           className="rq__result"
           data-tone={approval.status === "approved" ? "ok" : approval.status === "refused" ? "danger" : undefined}
         >
-          <p className="rq__result-line">
-            <span className="rq-done__mark" data-done={approval.status === "approved" || undefined} aria-hidden="true">
-              <span />
-            </span>
+          <p className="rq__result-line ac-iconline">
+            <RequestResultMark done={approval.status === "approved"} refused={approval.status === "refused"} />
             <span>
-              {decisionOutcome(t, approval, me.user.id, (id) => members.get(id)?.name)}
+              <span className="rq__result-text">
+                {decisionOutcome(t, approval, me.user.id, (id) => members.get(id)?.name)}
+              </span>
               {ended && (
                 <>
                   {" · "}
@@ -629,7 +627,7 @@ function GroupItem({
             </div>
           )}
           {!replaced && (place?.waitsOn || (ahead === "scheduled" && approval.canCancel)) && (
-            <div className="rq__result-acts">
+            <div className="rq__result-acts ac-acts">
               {place?.waitsOn && <HeldLine approval={approval} waitsOn={place.waitsOn} />}
               {ahead === "scheduled" && approval.canCancel && <CancelAhead id={approval.id} />}
             </div>
@@ -674,10 +672,10 @@ function GroupItem({
       {approval.canDecide && !refusing && (
         <div className="rq__item-acts">
           <ApproveButton approval={approval} />
-          {always && <ApproveAlways approval={approval} agent={agent} also={also} />}
           <Button size="sm" onClick={() => setRefusing(true)}>
             {t("approval.refuse")}
           </Button>
+          <ApprovalMore approval={approval} agent={agent} also={also} always={always} />
         </div>
       )}
       {open && (

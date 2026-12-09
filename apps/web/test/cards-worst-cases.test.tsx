@@ -101,7 +101,7 @@ describe("a request card at its worst", () => {
     const card = screen().getByRole("group", { name: "Pergunta de Ada" });
     expect(card.classList.contains("rq--ended")).toBe(true);
     expect(card.querySelector(".rq__lead")?.textContent).toContain("Para qual endereço mando a nota fiscal");
-    const answer = card.querySelector(".rq__answer-text") as HTMLElement;
+    const answer = card.querySelector(".rq__result-text") as HTMLElement;
     expect(answer.textContent).toContain("Respondida por João Guilherme de Albuquerque Vasconcelos Neto");
     expect(answer.querySelector("b")?.textContent).toContain(LONG_ADDRESS);
     // Ended: the choices are gone and nothing in it can be pressed.
@@ -109,7 +109,7 @@ describe("a request card at its worst", () => {
   });
 });
 
-/** The seed's request in #eng as one that offers Aprovar sempre: three buttons and the time left in its footer. */
+/** The seed's request in #eng as one that offers Aprovar sempre: two buttons and the ⋯ in its footer. */
 function always(state = worst("pending")) {
   const first = state.approvals[0];
   if (!first) throw new Error("no approval");
@@ -147,15 +147,19 @@ describe("an email to an address that never breaks on its own", () => {
 });
 
 describe("a request card's footer in long languages", () => {
-  test("three buttons and the time left, in German and Japanese: 32 tall, 8 apart, wrapping at their own widths", async () => {
+  test("two buttons and the ⋯, in German and Japanese: 32 tall, 8 apart, wrapping at their own widths", async () => {
     const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(always()) });
     await settle(4);
     const foot = () => document.querySelector('.rq[data-ask-kind="approval"] .rq__foot');
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    const row = () =>
+      [...(foot()?.children ?? [])].map((el) =>
+        el.matches(".ap-more") ? "⋯" : el.className.includes("ac-btn") ? "button" : el.className,
+      );
+    expect(row()).toEqual(["button", "button", "⋯"]);
     await showIn(services, "de");
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    expect(row()).toEqual(["button", "button", "⋯"]);
     await showIn(services, "ja");
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    expect(row()).toEqual(["button", "button", "⋯"]);
   });
 });
 

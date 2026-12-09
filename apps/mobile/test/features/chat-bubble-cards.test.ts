@@ -54,8 +54,6 @@ test("one frame for every card in a message: the bubble's fill with no outline i
   const framed = [
     "features/chat/Receipts.tsx",
     "features/chat/ToolCalls.tsx",
-    "features/chat/TeamChecks.tsx",
-    "features/chat/ReachLines.tsx",
     "features/chat/FeedbackOffer.tsx",
     "features/chat/WorkLine.tsx",
     "features/right-hand/TeamWeekCard.tsx",
@@ -81,9 +79,10 @@ test("one frame for every card in a message: the bubble's fill with no outline i
   // A bubble has no sky across its top, in a poll, a choice or a block as in a request.
   for (const file of ["features/blocks/PollCard.tsx", "features/blocks/LiveBlock.tsx"])
     expect([file, src(file).includes("{card.bubble ? null : (")]).toEqual([file, true]);
-  expect(src("features/blocks/ChoicesCard.tsx")).toContain("const sky = card.bubble ? null : (");
-  // The sides: a bubble's own 14, so a card's content starts where the words over it do.
-  expect(src("ui/rhythm.ts")).toContain("export const MESSAGE_CARD_X = 14;");
+  // A choice card is a request card (`AskCard`): its sky comes with it, drawn from a bubble's own fill there.
+  expect(src("features/blocks/ChoicesCard.tsx")).toContain("<AskCard");
+  // The sides: a bubble's own 16, so a card's content starts where the words over it do.
+  expect(src("ui/rhythm.ts")).toContain("export const MESSAGE_CARD_X = 16;");
   expect(src("ui/RowAction.tsx")).toContain(
     "export const ROW_CARD_INSET = { paddingLeft: MESSAGE_CARD_X, paddingRight: MESSAGE_CARD_X - FACE_PAD } as const;",
   );
@@ -96,8 +95,8 @@ test("one frame for every card in a message: the bubble's fill with no outline i
     "features/files/MessageFiles.tsx",
   ])
     expect([file, src(file).includes("paddingHorizontal: MESSAGE_CARD_X")]).toEqual([file, true]);
-  // A tool block's head and rows on the same 14 (the lines' 4 and a row's own 10).
-  expect(src("features/chat/ToolCalls.tsx")).toContain("const ROW_PAD = 10;");
+  // A tool block's head and rows on the same 16 (the lines' 4 and a row's own 12).
+  expect(src("features/chat/ToolCalls.tsx")).toContain("const ROW_PAD = 12;");
 });
 
 test("one hierarchy for the words of every card in a message", () => {
@@ -123,7 +122,6 @@ test("one hierarchy for the words of every card in a message", () => {
     "features/chat/issue-work.tsx",
     "features/missions/cards.tsx",
     "features/files/MessageFiles.tsx",
-    "features/blocks/ChoicesCard.tsx",
   ];
   for (const file of titled) expect([file, src(file).includes('variant="cardTitle"')]).toEqual([file, true]);
   // Never the message's own size for a card's title, nor a caption for what it is.
@@ -139,8 +137,6 @@ test("one hierarchy for the words of every card in a message", () => {
   // Handed work: its title over its state as a status badge (the lists' and the web's), then its facts.
   const work = src("features/chat/WorkLine.tsx");
   expect(work).toContain("<StatusBadge text={state.state} tone={badgeTone} color={agentColor} />");
-  const quote = src("features/chat/RelayQuote.tsx");
-  expect(quote).toContain('<Text variant="small" numberOfLines={1} style={[quote.name, { color: ink }]}>');
   // The waiting card, a thread's link, the tool block's head and the name line's words take the same roles.
   expect(src("features/shared/WaitingCard.tsx")).toContain('<Text variant="cardTitle" numberOfLines={3}>');
   expect(src("features/chat/ToolCalls.tsx")).toContain('<Text variant="label" tone="ink2" numberOfLines={1}>');
@@ -153,24 +149,18 @@ test("one hierarchy for the words of every card in a message", () => {
     expect([file, src(file).includes('<Text variant="label" tone="ink2"')]).toEqual([file, true]);
 });
 
-test("a message that is only a request is a bubble of its own: its name leads the card's top line, its time ends it", () => {
+test("a message that is only a request is a bubble of its own: its name leads the card's first line, no time on it", () => {
   const row = src("features/chat/MessageRow.tsx");
   expect(row).toContain("[approvalId, question, secret].filter(Boolean).length === 1;");
   expect(row).toContain("const askAlone = bubbled && askOnly;");
-  expect(row).toContain(
-    "const bubbleHead = askOnly && !compact ? { who: askAlone ? who(true) : null, time: when.time(m.createdAt) } : null;",
-  );
+  expect(row).toContain("const bubbleHead = askAlone && !compact ? { who: who(true) } : null;");
   expect(row).toContain("{nameLine && !askAlone ? who(false) : null}");
   const asks = src("features/chat/asks.tsx");
-  // One line: the name, the kind (none on an approval), and the time at its end until how it ended brings a time of
-  // its own.
+  // One line: the name, then what it asks in words. No time on the card: it reads as a message.
   expect(asks).toContain("{who ? <View style={styles.who}>{who}</View> : null}");
-  expect(asks).toContain(
-    'const asked = bubbleHead && !(ended && (answer?.time || over === "dated")) ? bubbleHead.time : null;',
-  );
-  // A bubble has no sky across its top, and the preview fades into the bubble's own fill.
-  expect(asks).toContain(
-    '{part ? null : <Sky color={sky} depth={0.55} fade={0.15} surface="raised" style={styles.sky} />}',
-  );
+  expect(asks).not.toContain("bubbleHead.time");
+  // The agent's sky in a bubble too, drawn from the bubble's own fill, and the preview fades into that fill.
+  expect(asks).toContain("<CardSky agentId={agentId} fill={fill} ended={ended} />");
+  expect(asks).toContain("tones={fromSurface(fill, SKY_DEPTH, color)}");
   expect(asks).toContain("colors={[withOpacity(fill, 0), fill]}");
 });

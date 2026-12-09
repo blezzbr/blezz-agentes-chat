@@ -12,7 +12,7 @@ import {
   waitsOnPerson,
 } from "@agenteschat/client/lib/task-manager";
 import { formatDuration } from "@agenteschat/client/lib/work";
-import { Button, EmptyState, Icon, PixelStop } from "@agenteschat/ui";
+import { Button, CloseButton, EmptyState, Icon, PixelStop } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,9 +43,10 @@ import {
 import "@/components/threads/threads.css";
 
 /**
- * In a DM's header (ADR 0128), while the agent has tasks the person can see: the waiting mark while none works (one
- * at work, the agent's face beside it wears its aura: ADR 0084 §26), "3 tarefas · 1 espera você" and a chevron. It
- * opens and closes the agent's tasks in the side panel.
+ * In a DM's header (ADR 0128), while the agent has tasks the person can see: while none works, the waiting mark when
+ * one waits on you, else the clock (one at work, the agent's face beside it wears its aura: ADR 0084 §26), "3 tarefas
+ * · 1 espera você" (only what waits on you: someone else's ok isn't) and a chevron. It opens and closes the agent's
+ * tasks in the side panel.
  */
 export function AgentTasksPill() {
   const { t } = useTranslation();
@@ -67,7 +68,7 @@ export function AgentTasksPill() {
     >
       {!working && (
         <span className="tm-pill__mark" aria-hidden="true">
-          <WaitMark />
+          {wait ? <WaitMark /> : <Icon name="clock" size={14} />}
         </span>
       )}
       <span className="tm-pill__words" aria-hidden="true">
@@ -154,7 +155,7 @@ export function AgentTasksPanel({
             ]}
           />
         </div>
-        <Button size="sm" variant="ghost" iconOnly icon="close" aria-label={t("common.close")} onClick={onClose} />
+        <CloseButton label={t("threads.side.close")} onClick={onClose} />
       </header>
 
       <div className="thread-panel__page tm-panel__body">

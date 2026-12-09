@@ -1,6 +1,7 @@
 import { retryInSeconds } from "@agenteschat/adapters";
 import { isLoopback } from "@agenteschat/client/lib/server";
 import { isWorkAreaAnswer, WORK_AREA_ANSWERS } from "@agenteschat/client/lib/work-area";
+import { productAnalyticsOf } from "@agenteschat/config";
 import {
   acceptInvitation,
   accountDeletionPlan,
@@ -67,8 +68,10 @@ import {
   scheduleAccountDeletion,
   scheduleDeletion,
   sendDeletionCode,
+  setAnalyticsAsk,
   setAvatar,
   setMyLocale,
+  setMyProductAnalytics,
   setMyWorkArea,
   setOrgAccent,
   setOrgLogo,
@@ -112,6 +115,7 @@ import {
   workspacePolicy,
 } from "../../auth";
 import { requestLimitIp } from "../../http/client-ip";
+import { asksFirst } from "../../http/consent-region";
 import { apiError, errorResponse } from "../../http/errors";
 import { humanCheckRefusal } from "../../http/human-check";
 import { humanPassesFor } from "../../http/human-pass";
@@ -212,6 +216,14 @@ const Me = z
         description:
           "The person's own area (`PUT /me/work-area`), asked once during the onboarding, or `skipped`; null until asked.",
       }),
+      productAnalytics: z.boolean().openapi({
+        description:
+          "Their apps track product analytics where the server collects it (`auth-config`'s `analytics`): what they chose (`PUT /me/product-analytics`), else on, but off where the law asks first.",
+      }),
+      productAnalyticsAsk: z.boolean().openapi({
+        description:
+          "They didn't choose yet, and the law asks first where this request came from (the EEA, the UK, Switzerland, or a place this server can't tell): the onboarding asks, and nothing is tracked before their yes.",
+      }),
       canCreateWorkspace: z.boolean().openapi({
         description:
           "`POST /organizations` would make a workspace for them. False on agentes.chat Cloud while sign-up is by invitation, unless early access allowed their account and its address is confirmed (ADR 0078). `org.create_refused` and `org.create_unpaid` (ADR 0079) can still refuse it.",
@@ -259,7 +271,10 @@ export function accountRoutes(deps: AppDeps) {
     ownerKey: Boolean(config.OWNER_KEY_SHA256),
   });
   /** `GET /me`'s body; null once the account is deleted. */
-  const meBody = async (user: { id: string; name: string; email: string }): Promise<z.infer<typeof Me> | null> => {
+  const meBody = async (
+    user: { id: string; name: string; email: string },
+    headers: Headers,
+  ): Promise<z.infer<typeof Me> | null> => {
     const [memberships, password, verified, creates, unfinished, account, onThisMac, invited] = await Promise.all([
       listMemberships(db, user.id),
       hasPassword(db, user.id),
@@ -271,6 +286,11 @@ export function accountRoutes(deps: AppDeps) {
       waitingInvitations(db, config.AGENTES_SECRET, user),
     ]);
     if (verified === null) return null;
+    const asks = asksFirst(headers);
+    // What the workspaces' events go by, which no request of theirs may be behind.
+    if (deps.adapters.productAnalytics && account.productAnalyticsAsk !== asks) {
+      await setAnalyticsAsk(db, user.id, asks);
+    }
     const onboardingOf = (orgId: string) => unfinished.find((u) => u.organization.id === orgId);
     const deletions = await workspaceDeletions(
       db,
@@ -295,6 +315,8 @@ export function accountRoutes(deps: AppDeps) {
         locale: account.locale,
         localeAuto: account.localeAuto,
         workArea: isWorkAreaAnswer(account.workArea) ? account.workArea : null,
+        productAnalytics: account.productAnalytics ?? !asks,
+        productAnalyticsAsk: account.productAnalytics === null && asks,
         canCreateWorkspace: creates && !account.deletionDueAt,
         ...(account.deletionDueAt
           ? {
@@ -344,8 +366,8 @@ export function accountRoutes(deps: AppDeps) {
     };
   };
   /** What finishing a workspace's onboarding answers: where it opens (its right hand's DM) and `/me` as it is now. */
-  const opened = async (user: { id: string; name: string; email: string }, orgId: string) => {
-    const me = await meBody(user);
+  const opened = async (user: { id: string; name: string; email: string }, orgId: string, headers: Headers) => {
+    const me = await meBody(user, headers);
     return { rightHandId: await rightHandId(db, orgId), ...(me ? { me } : {}) };
   };
   const app = createAppRouter(deps);
@@ -374,6 +396,7 @@ export function accountRoutes(deps: AppDeps) {
     "/me/unread",
     "/me/password",
     "/me/work-area",
+    "/me/product-analytics",
     "/me/sign-ins",
     "/me/sign-ins/*",
     "/phone-sign-in",
@@ -457,12 +480,33 @@ export function accountRoutes(deps: AppDeps) {
                 description:
                   "Where the app reports its own errors (`SENTRY_WEB_DSN`, a Sentry-compatible server, ADR 0104), and under which environment and release. Null: it reports nothing and loads no reporting code.",
               }),
+            desktopErrorReports: z
+              .object({ dsn: z.string(), environment: z.string(), release: z.string() })
+              .nullable()
+              .openapi({
+                description:
+                  "The same for the site inside the desktop app (`SENTRY_DESKTOP_DSN`, else `SENTRY_WEB_DSN`).",
+              }),
             mobileErrorReports: z
               .object({ dsn: z.string(), environment: z.string(), release: z.string() })
               .nullable()
               .openapi({
                 description:
                   "The same for the phone app (`SENTRY_MOBILE_DSN`, else `SENTRY_WEB_DSN`); `release` is the server's, the app files its reports under its own.",
+              }),
+            analytics: z
+              .object({
+                cookiePrefix: z.string(),
+                cookieDomain: z.string().nullable(),
+                asks: z.boolean().openapi({
+                  description:
+                    "The law asks first where this request came from (the EEA, the UK, Switzerland, or a place this server can't tell): with nobody signed in, the apps don't track.",
+                }),
+              })
+              .nullable()
+              .openapi({
+                description:
+                  "This server collects product analytics (`ANALYTICS_API_URL`, ADR 0274): the apps run their tracker (`@agenteschat/analytics`, posting to `/t/{call}`) with these cookie names and domain (`ANALYTICS_COOKIE_PREFIX`, `ANALYTICS_COOKIE_DOMAIN`), and show the person's switch (`me`'s `productAnalytics`). Null: nothing is collected, and the apps neither track nor show the switch.",
               }),
             localOnly: z.boolean().openapi({
               description:
@@ -499,6 +543,7 @@ export function accountRoutes(deps: AppDeps) {
         dsn ? { dsn, environment: config.SENTRY_ENVIRONMENT, release: releaseOf(config) } : null;
       const host = c.req.header("host");
       const look = await hostLook(db, host);
+      const analytics = productAnalyticsOf(config);
       return c.json(
         {
           // Sign-in by email alone where a provider's return can't land: a registered host, or a native server's
@@ -515,7 +560,14 @@ export function accountRoutes(deps: AppDeps) {
           cloud: isAgentesCloud(config.PUBLIC_URL),
           turnstileSiteKey: look ? null : (deps.adapters.humanCheck?.siteKey ?? null),
           errorReports: reportsTo(config.SENTRY_WEB_DSN),
+          desktopErrorReports: reportsTo(config.SENTRY_DESKTOP_DSN ?? config.SENTRY_WEB_DSN),
           mobileErrorReports: reportsTo(config.SENTRY_MOBILE_DSN ?? config.SENTRY_WEB_DSN),
+          // Whether it is on and the cookies' names, never where it goes nor its key: the apps send to this server alone.
+          analytics: analytics && {
+            cookiePrefix: analytics.cookiePrefix,
+            cookieDomain: analytics.cookieDomain,
+            asks: asksFirst(c.req.raw.headers),
+          },
           surface: surfaceOn() !== null,
           localOnly: localOnly(config),
           host: look && {
@@ -829,7 +881,7 @@ export function accountRoutes(deps: AppDeps) {
       const listed = await Promise.all(
         accounts.map(async (a) => {
           const [me, unread] = await Promise.all([
-            meBody(a.user),
+            meBody(a.user, c.req.raw.headers),
             notificationCountsByOrg({ db, pubsub: deps.adapters.pubsub }, a.user.id),
           ]);
           if (!me) return null;
@@ -892,7 +944,7 @@ export function accountRoutes(deps: AppDeps) {
       responses: { 200: json(Me), 401: errors[401] },
     }),
     async (c) => {
-      const me = await meBody(c.get("user"));
+      const me = await meBody(c.get("user"), c.req.raw.headers);
       if (!me) return apiError(c, 401, "unauthorized", "Sign in to continue");
       return c.json(me, 200);
     },
@@ -960,6 +1012,24 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       await setMyWorkArea(db, c.get("user").id, c.req.valid("json").area);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/me/product-analytics",
+      tags,
+      security,
+      summary: "Turn product analytics off or on",
+      description:
+        "Whether this server collects product analytics about you where it has it (`auth-config`'s `analytics`): the screens you open and a few things you do in the apps and the workspaces, under your account's id, with its e-mail and language. Until you choose, it is on, but off where the law asks first; the choice follows the account on every device.",
+      request: { body: body(z.object({ on: z.boolean() })) },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      await setMyProductAnalytics(db, c.get("user").id, c.req.valid("json").on);
       return c.body(null, 204);
     },
   );
@@ -1696,7 +1766,7 @@ export function accountRoutes(deps: AppDeps) {
           mode: existing ? await workspaceMode(db, organization.id) : (input.mode ?? "team"),
         },
         generalChannelId: general.id,
-        ...(await opened(user, organization.id)),
+        ...(await opened(user, organization.id, c.req.raw.headers)),
       };
       return existing ? c.json(answer, 200) : c.json(answer, 201);
     },
@@ -1732,7 +1802,7 @@ export function accountRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
       const saved = await saveOnboarding(db, user.id, orgId, input);
-      return c.json({ ...saved, ...(input.finished ? await opened(user, orgId) : {}) }, 200);
+      return c.json({ ...saved, ...(input.finished ? await opened(user, orgId, c.req.raw.headers) : {}) }, 200);
     },
   );
 

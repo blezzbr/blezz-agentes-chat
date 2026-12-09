@@ -43,6 +43,7 @@ import type {
   AgentLineChange,
   AgentMailbox,
   AgentOwnMcp,
+  AgentPerformance,
   AgentPlanUsage,
   AgentProposal,
   AgentProxies,
@@ -167,6 +168,7 @@ import type {
   JoinClaim,
   JoinRequest,
   LearnedSkill,
+  LinkPreview,
   LocalSpeech,
   Machine,
   MachineAccess,
@@ -626,6 +628,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           },
         }),
     },
+    links: {
+      preview: (orgId, url, messageId) =>
+        request<{ preview: LinkPreview | null }>(`${org(orgId)}/link-preview`, { query: { url, messageId } }),
+    },
     reminders: {
       create: (orgId, input) => request<Reminder>(`${org(orgId)}/reminders`, { json: input }),
       list: async (orgId) => (await request<{ reminders: Reminder[] }>(`${org(orgId)}/reminders`)).reminders,
@@ -700,6 +706,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       updateMe: (input) => request<void>("/api/app/me", { method: "PATCH", json: input }),
       setWorkArea: (area) => request<void>("/api/app/me/work-area", { method: "PUT", json: { area } }),
+      setProductAnalytics: (on) => request<void>("/api/app/me/product-analytics", { method: "PUT", json: { on } }),
+      track: (call, body) => request<unknown>(`/api/app/t/${call}`, { json: body, keepalive: true }),
       phoneSignIn: () => request<PhoneSignIn>("/api/app/phone-sign-in", { json: {} }),
       addPassword: (password) => request<void>("/api/app/me/password", { json: { password } }),
       signIns: () => request<{ providers: SignInMethod[] }>("/api/app/me/sign-ins"),
@@ -771,6 +779,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ url: string; expiresAt: string }>(`${org(orgId)}/billing-link`, {
           json: { from, returnTo, ...(plan ? { plan } : {}) },
         }),
+      billingOffer: (orgId) => request<{ url: string; expiresAt: string }>(`${org(orgId)}/billing-offer`),
       movePlan: async (orgId, to) => {
         await request(`${org(orgId)}/plan-move`, { json: { to } });
       },
@@ -955,6 +964,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     agents: {
       list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,
       planUsage: (orgId, agentId) => request<AgentPlanUsage>(`${org(orgId)}/agents/${enc(agentId)}/usage`),
+      performance: (orgId, agentId) => request<AgentPerformance>(`${org(orgId)}/agents/${enc(agentId)}/performance`),
       team: (orgId) => request<Team>(`${org(orgId)}/team`),
       setLines: (orgId, changes) =>
         request<{ previous: AgentLineChange[] }>(`${org(orgId)}/agent-lines`, { method: "PUT", json: { changes } }),
@@ -1368,6 +1378,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       undoLink: (token) =>
         request<{ unlinked: boolean; login: string }>("/api/app/github-link-undo", { json: { token } }),
       removeSettings: () => request<GitHubAppSetup>("/api/app/github-app/settings", { method: "DELETE" }),
+      addCallback: () => request<GitHubAppSetup>("/api/app/github-app/settings/callback", { method: "POST" }),
       repositories: (orgId) => request<GitHubRepositories>(`${org(orgId)}/github/repositories`),
       access: (orgId) => request<GitHubOrgAccess>(`${org(orgId)}/github/access`),
     },
@@ -1611,6 +1622,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<MachineAccount>(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}`, {
           method: "PATCH",
           json: { label },
+        }),
+      retryAccount: (orgId, machineId, accountId) =>
+        request<MachineAccount>(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}/retry`, {
+          json: {},
         }),
       removeAccount: (orgId, machineId, accountId) =>
         request<void>(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}`, { method: "DELETE" }),
@@ -2215,6 +2230,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/answer`, { json: input }),
       dismiss: (orgId, questionId) =>
         request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/dismiss`, { json: {} }),
+      shareLocation: (orgId, questionId, input) =>
+        request<AgentQuestion>(`${org(orgId)}/questions/${enc(questionId)}/location`, { json: input }),
     },
     secrets: {
       get: (orgId, requestId) => request<SecretRequest>(`${org(orgId)}/secret-requests/${enc(requestId)}`),

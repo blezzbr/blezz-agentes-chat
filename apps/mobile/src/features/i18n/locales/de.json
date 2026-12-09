@@ -147,7 +147,16 @@
       "request": "Die Anfrage",
       "why": "Warum",
       "service": "Dienst",
-      "nextTime": "Nächstes Mal"
+      "nextTime": "Nächstes Mal",
+      "asks": "{{name}} bittet um deine Freigabe",
+      "asksOther": "{{name}} bittet um Freigabe",
+      "asked": "{{name}} hat um deine Freigabe gebeten",
+      "askedOther": "{{name}} hat um Freigabe gebeten",
+      "wholeEmail": "Ganze E-Mail ansehen",
+      "emailTitle": "Die E-Mail",
+      "whenAsks": "Wann {{name}} fragt",
+      "nextOnes": "Gilt für die nächsten Anfragen.",
+      "nextOnesLikeWorkspace": "Wie im Workspace. Gilt für die nächsten Anfragen."
     },
     "fromMailbox": "von {{from}}",
     "details": {
@@ -291,7 +300,7 @@
   },
   "new": {
     "title": "Neu",
-    "chat": "Chatten mit…",
+    "chat": "Chatten mit",
     "name": "Name",
     "channelFine": "Für ein Team oder ein Thema.",
     "channelPersonal": "Gruppenunterhaltung",
@@ -442,6 +451,11 @@
       "answeredByYou": "Du hast geantwortet: {{answer}}",
       "taken": "Diese Frage wurde schon beantwortet oder geschlossen.",
       "closed": "Ohne Antwort geschlossen."
+    },
+    "location": {
+      "denied": "Der Standort wurde nicht erlaubt. Tippe auf Teilen, um ihn zu erlauben.",
+      "blocked": "Der Standortzugriff ist aus. Schalte ihn in den Einstellungen ein.",
+      "off": "Die Ortungsdienste sind auf diesem Gerät aus. Schalte sie ein, um zu teilen."
     },
     "approvalPreview": "Anfrage zur Freigabe",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -607,7 +621,7 @@
       "tonight": "Heute Abend",
       "tomorrowMorning": "Morgen früh"
     },
-    "custom": "Zeit wählen…",
+    "custom": "Zeit wählen",
     "tomorrow": "Morgen",
     "todayAt": "Heute, {{time}}",
     "tomorrowAt": "Morgen, {{time}}",
@@ -835,11 +849,6 @@
     "keepEditing": "Weiter bearbeiten"
   },
   "newAgent": {
-    "identityQuestion": "Wer ist der Agent?",
-    "identityLead": "Sein Name, wie du ihn im Chat rufst, und sein Gesicht.",
-    "handleMention": "Erwähne @{{handle}}, um ihn zu rufen.",
-    "handleFromName": "Im Chat: @{{handle}}. Das kommt vom Namen. Du kannst es ändern.",
-    "handleFromNameEmpty": "Sein @ im Chat kommt vom Namen.",
     "planHint": "Oder verbinde dein KI-Abo: Dann denkt {{name}} damit, ohne den Schlüssel zu belasten.",
     "partly": "Der Agent wurde erstellt, aber ein Teil dessen, was seine Rolle mitbringt, hat nicht geklappt. Pass es in seinem Profil an.",
     "import": {
@@ -1037,8 +1046,9 @@
     "title": "Suche",
     "short": "Suchen",
     "recent": "Zuletzt",
-    "placeholder": "Chats, Agenten, Nachrichten durchsuchen",
+    "placeholder": "Personen, Agenten, Nachrichten durchsuchen",
     "actions": "Aktionen",
+    "people": "Personen",
     "agents": "Agenten",
     "conversations": "Chats",
     "messages": "Nachrichten",
@@ -1090,6 +1100,7 @@
       "notifications": "Mitteilungen, Push, Kennzeichen",
       "approvals": "genehmigen, delegieren",
       "start": "öffnen, Start, erster Bildschirm",
+      "homeLayout": "Startseite, Bereiche, ausblenden, verbergen, Reihenfolge, Widgets, Favoriten",
       "activity": "Werkzeuge, was Agenten getan haben",
       "chatLook": "Blasen, Nachrichten, Unterhaltung",
       "wallpaper": "Hintergrund, Hintergrundbild, Foto",
@@ -1116,6 +1127,21 @@
       "import": "exportieren, importieren, migrieren",
       "audit": "Protokoll, Verlauf"
     }
+  },
+  "homeLayout": {
+    "title": "Chats anpassen",
+    "top": "Oben",
+    "field": "Feld für {{name}}",
+    "fieldHint": "Um {{name}} unter dem Titel zu schreiben",
+    "parts": "Was angezeigt wird",
+    "widgetsHint": "Die Widgets deiner Agenten",
+    "always": "Immer",
+    "hint": "Halte den Griff gedrückt und ziehe, um die Reihenfolge zu ändern. Die Liste der Chats wird immer angezeigt. Gilt für dieses Handy.",
+    "reset": "Auf Standard zurücksetzen",
+    "move": "{{name}} verschieben",
+    "hide": "In Chats ausblenden",
+    "hidden": "{{name}} ist nicht mehr in Chats",
+    "options": "Optionen für {{name}}"
   },
   "me": {
     "title": "Du",
@@ -1316,7 +1342,11 @@
       "unmute": "Ton an",
       "fullscreen": "Vollbild",
       "open": "Öffnen",
-      "cantPlay": "Dieses Video kann auf diesem Handy nicht abgespielt werden."
+      "cantPlay": "Dieses Video kann auf diesem Handy nicht abgespielt werden.",
+      "at": "{{time}} von {{length}}",
+      "playing": "Wird abgespielt",
+      "paused": "Pausiert",
+      "ended": "Beendet"
     },
     "talk": {
       "hint": {
@@ -1349,7 +1379,7 @@
       "canceled": "Abgebrochen"
     },
     "columnEmpty": "Hier ist gerade nichts.",
-    "commentHere": "Kommentieren…",
+    "commentHere": "Kommentieren",
     "state": {
       "running": "Arbeitet",
       "waiting": "Wartet auf dich",
@@ -1525,7 +1555,7 @@
     "create": "Erstellen",
     "when": {
       "custom": "Auf deine Art",
-      "write": "Auf deine Art schreiben…",
+      "write": "Auf deine Art schreiben",
       "day": "Tag",
       "monthDay": "Tag {{day}}",
       "lastDay": "Letzter Tag"
@@ -2461,7 +2491,36 @@
     },
     "machine": {
       "toolsHow": "Tippe auf ein eingeschaltetes Werkzeug, um es auszuschalten. Wieder einschalten: am Computer selbst, oder hier durch die Person, die ihn verbunden hat.",
-      "toolsHowOwner": "Tippe auf ein Werkzeug, um es ein- oder auszuschalten."
+      "toolsHowOwner": "Tippe auf ein Werkzeug, um es ein- oder auszuschalten.",
+      "agents": "Agenten",
+      "seeScreen": "Bildschirm ansehen",
+      "specs": "{{cpus}} CPUs · {{memoryGb}} GB · {{diskGb}} GB Festplatte",
+      "folders": "Ordner",
+      "toolsOn_one": "{{count}} aktiv",
+      "toolsOn_other": "{{count}} aktiv",
+      "toolsNone": "Keines aktiv",
+      "proxyOn": "Aktiv",
+      "proxyWorkspace": "Vom Workspace",
+      "proxyNone": "Keiner",
+      "proxyNow": "Jetzt",
+      "proxyNoneLabel": "Kein Proxy",
+      "proxyWorks": "Es funktioniert",
+      "proxyFailed": "Hat nicht funktioniert",
+      "proxyTesting": "Wird getestet…",
+      "proxyRemove": "Proxy entfernen",
+      "tasksRoom": "{{running}} laufen · Platz für {{more}} weitere",
+      "tasksFull": "{{running}} laufen · gerade voll",
+      "helpTeam": "Dem Team helfen",
+      "helpOffWorkspace": "Für den Workspace aus",
+      "lendInternet": "Sein Internet leihen",
+      "lendOnly": "Nur dieses Internet nutzen",
+      "wifiNear": "Im selben WLAN",
+      "pauseOutdated": "Aktualisiere die App dort zum Pausieren",
+      "browserAny": "Jede Website",
+      "browserOnly": "Nur {{sites}}",
+      "browserHelping": "Eine Person hat die Kontrolle",
+      "version": "Version",
+      "disk": "Festplatte"
     },
     "import": {
       "preparing": "Datei wird vorbereitet…",
@@ -3326,6 +3385,7 @@
     "keyFallbackHint": "Nach dem letzten Konto machen die Agenten mit dem API-Schlüssel des Workspaces weiter, der pro Nutzung abrechnet. Missionen wechseln nie zum Schlüssel.",
     "keyFallbackLocked": "Nur ein Admin ändert das.",
     "limits": "Limits",
+    "usage": "Nutzung nach Agent",
     "permissions": "Berechtigungen",
     "manage": "Verwalten",
     "manageSub": "Umbenennen, neu anmelden, entfernen",
@@ -3341,8 +3401,8 @@
       "ownerOf": "Nur {{name}}",
       "admins": "Du und Admins",
       "adminsOf": "{{name}} und Admins",
-      "roles": "Rollen…",
-      "people": "Personen…",
+      "roles": "Rollen",
+      "people": "Personen",
       "everyone": "Alle",
       "agentOwner": "Nur der Besitzer des Agenten",
       "rolesCount_one": "{{count}} Rolle",

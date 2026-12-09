@@ -63,6 +63,7 @@ import type {
   JoinApproval,
   JoinClaim,
   JoinRequest,
+  LinkPreview,
   LocalSpeech,
   Me,
   Member,
@@ -126,6 +127,7 @@ import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import { freeHandle, takenHandles } from "@agenteschat/client/lib/new-agent";
 import { stepIndex } from "@agenteschat/client/lib/onboarding";
 import type { PlanModel } from "@agenteschat/client/lib/plans";
+import { RIGHT_HAND_DEFAULT } from "@agenteschat/client/lib/right-hand";
 import { type LodiPrefs, lodiPrefsOf } from "@agenteschat/client/lib/right-hand-prefs";
 import { grants, rowMax, SUMMARY_ORDER, withRowHolders } from "@agenteschat/client/lib/roles";
 import type { ServerRelease } from "@agenteschat/client/lib/server-release";
@@ -306,9 +308,10 @@ export interface FakeState {
   connections: Connection[];
   /**
    * GitHub App installations bound to the org and the server's app (`githubApp.info`); undefined = none, app not
-   * installable. `uninstallRefused`: GitHub doesn't confirm a removal's uninstall.
+   * installable. `uninstallRefused`: GitHub doesn't confirm a removal's uninstall. `callbackMissing`: this server's
+   * callback URL, which the app lacks on GitHub, so linking is refused (`github_app.callback_missing`).
    */
-  githubApp?: GitHubAppInfo & { uninstallRefused?: boolean };
+  githubApp?: GitHubAppInfo & { uninstallRefused?: boolean; callbackMissing?: string };
   /** Sua conta › Formas de entrar (`GET /me/sign-ins`), and the server's refusal to unlink one. */
   signIns?: SignInMethod[];
   signInRefusal?: Error;
@@ -405,6 +408,8 @@ export interface FakeState {
   gifResults?: Gif[];
   /** Make `gifs.search` fail with this error (`gifs.off`…). */
   gifsError?: ApiError;
+  /** What `links.preview` answers by address (ADR 0278); an address not here has no card. */
+  linkPreviews?: Record<string, LinkPreview>;
   /** What agents did outside (search kind `action`), as the search returns it. */
   teamActions?: SearchHit[];
   /** My inbox (`notifications.*`); empty unless a test fills it. */
@@ -801,7 +806,7 @@ function mediaSettings(state: FakeState): Pick<OrgSettings, MediaSetting> {
  */
 export const LODI_ID = "00000000-0000-4000-8000-0000000000a9";
 
-/** The workspace's right hand (ADR 0137), as the server makes it: Lodi, teal, owned by the workspace owner. */
+/** The workspace's right hand (ADR 0137), as the server makes it: Lodi, its default look, owned by the workspace owner. */
 export function withRightHand(state: FakeState, extra: Partial<Agent> = {}) {
   state.agents.push({
     id: LODI_ID,
@@ -814,7 +819,7 @@ export function withRightHand(state: FakeState, extra: Partial<Agent> = {}) {
     hasCredential: true,
     monthlyBudgetUsd: null,
     createdAt: NOW.toISOString(),
-    appearance: { color: "teal", eyes: "happy", accessory: "headset" },
+    appearance: { ...RIGHT_HAND_DEFAULT.appearance },
     builtin: "right_hand",
     ...extra,
   });
@@ -1750,6 +1755,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("account.setWorkArea", area);
         if (state.me) state.me.user.workArea = area;
       },
+      setProductAnalytics: async (on) => {
+        log("account.setProductAnalytics", on);
+        if (state.me) Object.assign(state.me.user, { productAnalytics: on, productAnalyticsAsk: false });
+      },
+      track: async (call, body) => {
+        log("account.track", { call, body });
+        return null;
+      },
       addPassword: async (password) => {
         log("account.addPassword", { password });
         if (state.me) state.me.user.hasPassword = true;
@@ -2243,6 +2256,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (state.billingLinkError) throw state.billingLinkError;
         return { url: `https://billing.example.com/link?t=${from}`, expiresAt: NOW.toISOString() };
       },
+      billingOffer: async (orgId) => {
+        log("orgs.billingOffer", orgId);
+        return { url: `https://billing.example.com/offer.json?t=sealed-${orgId}`, expiresAt: NOW.toISOString() };
+      },
       movePlan: async (orgId, to) => {
         log("orgs.movePlan", orgId, to);
       },
@@ -2606,6 +2623,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
     },
     agents: {
+      performance: async () => ({
+        week: {
+          runs: 23,
+          failed: 1,
+          replySeconds: 95,
+          approvalsAsked: 4,
+          approvalsRefused: 0,
+          setbacks: 0,
+          redoAsks: 7,
+          costNanoUsd: seesCost() ? 9_000_000_000 : 0,
+          tasksClosed: 6,
+        },
+        now: { redo: 7, failed: 4, slow: 95, refused: 0, setbacks: 0, cost: seesCost() ? 1_500_000_000 : null },
+        usual: { redo: 1, failed: 5, slow: 80, refused: 0, setbacks: 0, cost: seesCost() ? 1_200_000_000 : null },
+        flag: { measure: "redo", now: 7, usual: 1, fix: "instructions" },
+      }),
       planUsage: async (_orgId, agentId) => {
         const money = seesCost();
         const account = fakePlanAccount(money);
@@ -4036,6 +4069,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         };
       },
     },
+    // Link previews (ADR 0278): the card a test set for the address, else none, like a page with no title.
+    links: {
+      preview: async (orgId, url, messageId) => {
+        log("links.preview", orgId, url, messageId);
+        const preview = state.linkPreviews?.[url];
+        return { preview: preview ? structuredClone(preview) : null };
+      },
+    },
     approvals: {
       list: async (_orgId, filter = {}) => {
         log("approvals.list", filter);
@@ -4242,7 +4283,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           },
         ),
       info: async () => {
-        const { uninstallRefused: _, ...info } = state.githubApp ?? { installable: false, installations: [] };
+        const {
+          uninstallRefused: _,
+          callbackMissing: __,
+          ...info
+        } = state.githubApp ?? { installable: false, installations: [] };
         return structuredClone(info);
       },
       install: async (orgId, returnTo) => {
@@ -4261,6 +4306,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       startLink: async (returnTo, handover) => {
         log("githubApp.startLink", returnTo, handover);
+        const url = state.githubApp?.callbackMissing;
+        if (url) throw new ApiError(409, "github_app.callback_missing", "Add the callback URL first", { url });
         return "https://chat.example.com/api/app/github-app/link/start?state=l";
       },
       undoLink: async (token) => {
@@ -4275,6 +4322,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("githubApp.removeSettings");
         const setup = { source: null, slug: null, htmlUrl: null, state: "off" as const, canCreate: true };
         if (state.githubApp) state.githubApp = { ...state.githubApp, installable: false, setup };
+        return setup;
+      },
+      addCallback: async () => {
+        log("githubApp.addCallback");
+        const app = state.githubApp;
+        if (!app?.setup) throw new ApiError(404, "not_found", "Not found");
+        const { callback: _, ...setup } = app.setup;
+        state.githubApp = { ...app, setup, callbackMissing: undefined };
         return setup;
       },
       repositories: async () =>
@@ -4449,6 +4504,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           answer: null,
           answeredByUserId: state.me?.user.id ?? null,
           dismissed: true,
+        });
+        return structuredClone(q);
+      },
+      // A location request (ADR 0277): only a location question, once; the card keeps the place the device named.
+      shareLocation: async (orgId, questionId, input) => {
+        log("questions.shareLocation", orgId, questionId, input);
+        const msg = state.messages.find((m) => (m.meta?.question as AgentQuestion | undefined)?.id === questionId);
+        const q = msg?.meta?.question as AgentQuestion | undefined;
+        if (!q) throw new ApiError(404, "not_found", "Question not found");
+        if (q.kind !== "location") throw new ApiError(400, "validation", "This question doesn't ask for a location");
+        if (q.status === "answered") throw new ApiError(409, "conflict", "This request was already answered");
+        Object.assign(q, {
+          status: "answered",
+          answer: null,
+          answeredByUserId: state.me?.user.id ?? null,
+          sharedLocation: { address: input.address ?? null, approximate: input.approximate === true },
         });
         return structuredClone(q);
       },

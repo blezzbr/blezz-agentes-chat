@@ -147,7 +147,7 @@ export function ChartBlock({
         title={spec.title}
         description={spec.subtitle}
         closeLabel={t("common.close")}
-        width={880}
+        size="lg"
         className="chart-viewer"
       >
         <DialogBody className="chart-viewer__body">
@@ -547,7 +547,7 @@ function LineChart({
               d={smoothPath(first)}
               fill="none"
               stroke={ink}
-              strokeWidth={big ? 3 : 2.4}
+              strokeWidth={big ? 2.25 : 1.8}
               strokeLinecap="round"
               className="chart-line__stroke"
               style={length ? { strokeDasharray: length, strokeDashoffset: shown ? 0 : length } : undefined}

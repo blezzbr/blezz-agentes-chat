@@ -3,7 +3,7 @@ import { ActivityIndicator, Text as RNText, StyleSheet, type TextStyle, View } f
 import type { IconName } from "./Icon";
 import { PressScale } from "./PressScale";
 import { type AppColors, withAlpha } from "./palette";
-import { RADIUS } from "./radius";
+import { controlRadius } from "./radius";
 import { TOUCH } from "./rhythm";
 import { os, systemText } from "./Text";
 import { type Theme, useTheme } from "./theme";
@@ -29,7 +29,10 @@ export interface ButtonProps {
   /** Full width. */
   wide?: boolean;
   disabled?: boolean;
-  /** Working on it: a spinner in the icon's place, and it can't be pressed again meanwhile. */
+  /**
+   * Working on it: a spinner over its words, which stay laid out unseen so the button keeps its size, and it can't be
+   * pressed again meanwhile.
+   */
   loading?: boolean;
   /** What a screen reader hears after the label: the state the label is too short to say. */
   hint?: string;
@@ -37,6 +40,13 @@ export interface ButtonProps {
   wrap?: boolean;
   /** A destructive action said as words (`text`): in the danger color, as the system's destructive buttons. */
   danger?: boolean;
+  /**
+   * A primary filled with this color instead of the ink, its words white: a request's main action in its agent's own
+   * color (`actionTone` through `useAskTint`, which keeps white on it readable).
+   */
+  tint?: string | undefined;
+  /** A quiet action said as words (`ghost`, `text`), in the muted color: a request's Decline beside its main one. */
+  muted?: boolean;
 }
 
 /** A button's size: its height, corner, side padding and its words' style, weight and (Android) tracking. */
@@ -48,51 +58,79 @@ export interface ButtonMetrics {
   weight: Weight;
   /** Material's letter spacing for the label (sp); none on iOS, which spaces the system font itself. */
   tracking?: number;
+  /** A `ghost`'s side room where it is less than a filled one's (`ask`: words alone, beside a capsule). */
+  ghostPadding?: number;
 }
 
-export type ButtonSize = "md" | "card" | "sm" | "bar";
+export type ButtonSize = "md" | "card" | "sm" | "bar" | "ask";
 
 /**
- * In a card or a row: a capsule 34 tall, its target grown to 44 past it (`slopOf`). Every button is a capsule, sized
- * for a finger rather than a pointer (the web's rectangles read as a page's buttons on a phone).
+ * In a card or a row: 34 tall, its target grown to 44 past it (`slopOf`), sized for a finger rather than a pointer.
+ * Every button's corner is 30% of its height (`controlRadius`), as the web's.
  */
 const SMALL: ButtonMetrics = {
   height: 34,
-  radius: RADIUS.full,
+  radius: controlRadius(34),
   padding: 14,
   text: "subhead",
   weight: weights.semibold,
 };
 
 /**
- * Android: Material 3's common buttons, capsules too. Small (ButtonSmallTokens) is 40 tall with 16 at its sides and
+ * Android: Material 3's common button sizes, with the house corner. Small (ButtonSmallTokens) is 40 tall with 16 at its sides and
  * Label Large words (14/20, 500, +0.1), its target grown to 48 past it; medium (ButtonMediumTokens), the wide and
  * docked one, is 56 tall with 24 at its sides and Title Medium words (16/24, 500, +0.15).
  */
 const ANDROID_SMALL: ButtonMetrics = {
   height: 40,
-  radius: RADIUS.full,
+  radius: controlRadius(40),
   padding: 16,
   text: "subhead",
   weight: weights.medium,
   tracking: 0.1,
 };
 
+/**
+ * A request's decision in the conversation (ADR 0277): a capsule 36 tall with 18 at its sides for the main action, in
+ * its agent's color (`tint`), and the other one its words alone (`ghost`, 10 at its sides, `muted`), both at the width
+ * of their words. On Android Material's small button in a capsule: 40 tall, 16 at its sides, a text button's 12.
+ */
+const ASK_HEIGHT = 36;
+const ASK: ButtonMetrics = {
+  height: ASK_HEIGHT,
+  // A capsule: its ends a half circle, its words as far from them.
+  radius: ASK_HEIGHT / 2,
+  padding: ASK_HEIGHT / 2,
+  ghostPadding: 10,
+  text: "subhead",
+  weight: weights.semibold,
+};
+const ANDROID_ASK: ButtonMetrics = { ...ANDROID_SMALL, radius: 20, ghostPadding: 12 };
+
 const SIZES: Record<OS, Record<ButtonSize, ButtonMetrics>> = {
   ios: {
-    md: { height: 50, radius: RADIUS.full, padding: 22, text: "headline", weight: weights.semibold },
+    md: { height: 50, radius: controlRadius(50), padding: 22, text: "headline", weight: weights.semibold },
     // A request's footer in the conversation: the in-card small button, so the card stays a message.
     card: SMALL,
     sm: SMALL,
     // A word in a screen's top bar (Salvar, Concluir).
     bar: SMALL,
+    ask: ASK,
   },
   android: {
-    md: { height: 56, radius: RADIUS.full, padding: 24, text: "headline", weight: weights.medium, tracking: 0.15 },
+    md: {
+      height: 56,
+      radius: controlRadius(56),
+      padding: 24,
+      text: "headline",
+      weight: weights.medium,
+      tracking: 0.15,
+    },
     card: ANDROID_SMALL,
     sm: ANDROID_SMALL,
     // Material's bar button is its small one (filled buttons are allowed in its top app bars).
     bar: ANDROID_SMALL,
+    ask: ANDROID_ASK,
   },
 };
 
@@ -134,6 +172,9 @@ export function disabledLook(colors: Pick<AppColors, "ink">) {
   return { fill: withAlpha(colors.ink, 0.1), text: withAlpha(colors.ink, 0.38) };
 }
 
+/** The words on a tinted primary (`tint`): white, as on the agent's colored faces. */
+export const TINT_TEXT = "#ffffff";
+
 /** The ripple's strength, the theme's own (`colors.ripple` is the ink at it), for words in another color. */
 const RIPPLE_ALPHA = 0.2;
 
@@ -144,10 +185,12 @@ const RIPPLE_ALPHA = 0.2;
 const TEXT_PAD = 12;
 
 /**
- * The kit's button, touch first: a capsule (50 wide or in a form, 34 in a row) that gives under the finger with a light
- * haptic. Primary is the ink, solid; secondary a tonal fill (`tonal`); ghost and text the ink's words with no fill. On
- * Android it is Material 3's (`BUTTON_SIZES`): it keeps its size and ripples in its words' color, with no haptic, and
- * disabled it takes Material's colors (`disabledLook`) rather than fading.
+ * The kit's button, touch first: 50 tall wide or in a form, 34 in a row, its corner 30% of its height, that gives under the finger with a light
+ * haptic. Primary is the ink, solid (or a color of its own, `tint`, under white words); secondary a tonal fill
+ * (`tonal`); ghost and text the ink's words (or the muted color's, `muted`) with no fill. A request's decision in the
+ * conversation is its own size (`ask`): a capsule. On Android it is Material 3's (`BUTTON_SIZES`): it keeps its size
+ * and ripples in its words' color, with no haptic, and disabled it takes Material's colors (`disabledLook`) rather than
+ * fading.
  */
 export function Button({
   variant,
@@ -161,6 +204,8 @@ export function Button({
   hint,
   wrap = false,
   danger = false,
+  tint,
+  muted = false,
 }: ButtonProps) {
   const theme = useTheme();
   const { colors } = theme;
@@ -168,11 +213,22 @@ export function Button({
   const primary = variant === "primary";
   const look = primaryLook(theme);
   const off = ANDROID && disabled ? disabledLook(colors) : null;
-  const textColor = off ? off.text : primary ? look.text : danger ? colors.danger : colors.ink;
-  const fill = primary ? colors.ink : variant === "secondary" ? colors.tonal : null;
+  const textColor = off
+    ? off.text
+    : primary
+      ? tint
+        ? TINT_TEXT
+        : look.text
+      : danger
+        ? colors.danger
+        : muted
+          ? colors.muted
+          : colors.ink;
+  const fill = primary ? (tint ?? colors.ink) : variant === "secondary" ? colors.tonal : null;
   // `text`'s words start where the text above does: no side room on iOS; Material's, pulled back outside, on Android.
   const pullBack = ANDROID && variant === "text";
-  const sides = variant === "text" ? (pullBack ? TEXT_PAD : 0) : s.padding;
+  const sides =
+    variant === "text" ? (pullBack ? TEXT_PAD : 0) : variant === "ghost" ? (s.ghostPadding ?? s.padding) : s.padding;
   return (
     <PressScale
       onPress={onPress}
@@ -201,14 +257,19 @@ export function Button({
           fill ? { backgroundColor: off ? off.fill : fill } : null,
         ]}
       >
-        {loading ? <ActivityIndicator size="small" color={textColor} /> : leading ? leading(textColor) : null}
+        {leading ? leading(loading ? "transparent" : textColor) : null}
         <RNText
           numberOfLines={wrap ? 0 : 1}
           maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[buttonLabel(s), { color: textColor }, wrap ? styles.wrap : null]}
+          style={[buttonLabel(s), { color: loading ? "transparent" : textColor }, wrap ? styles.wrap : null]}
         >
           {label}
         </RNText>
+        {loading ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.spinner]}>
+            <ActivityIndicator size="small" color={textColor} />
+          </View>
+        ) : null}
       </View>
     </PressScale>
   );
@@ -226,4 +287,5 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   wrap: { flexShrink: 1, textAlign: "center", paddingVertical: 8 },
+  spinner: { alignItems: "center", justifyContent: "center" },
 });

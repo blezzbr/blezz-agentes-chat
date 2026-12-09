@@ -51,6 +51,7 @@ import {
   MenuItem,
   normalizeAppearance,
   PageHeader,
+  scrollMotion,
   TabPanel,
   Tabs,
 } from "@agenteschat/ui";
@@ -535,7 +536,7 @@ function AgentProfile({
   useEffect(() => {
     if ((view !== "settings" && view !== "advanced") || !section) return;
     const timer = setTimeout(() =>
-      document.getElementById(`agp-sec-${section}`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }),
+      document.getElementById(`agp-sec-${section}`)?.scrollIntoView?.({ block: "start", behavior: scrollMotion() }),
     );
     return () => clearTimeout(timer);
   }, [view, section]);
@@ -971,7 +972,7 @@ function AgentProfile({
         title={t("agentPage.leave.title")}
         description={t("agentPage.leave.text", { count: changes.length, ...g })}
         closeLabel={t("common.close")}
-        width={440}
+        size="sm"
       >
         <DialogFooter>
           <Button
@@ -1003,7 +1004,7 @@ function AgentProfile({
         title={t("agentPage.archive.title", g)}
         description={t("agentPage.archive.text", g)}
         closeLabel={t("common.close")}
-        width={440}
+        size="sm"
       >
         <DialogFooter>
           <Button onClick={() => setArchiving(false)}>{t("common.cancel")}</Button>

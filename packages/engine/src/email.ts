@@ -20,6 +20,7 @@ import { appLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { deepMerge } from "@agenteschat/i18n/tree";
 import { nanoUsdToUsd } from "@agenteschat/providers";
 import { z } from "zod";
+import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import type { AccountAudienceMode } from "./ai-accounts/serves";
 import { notifiedIds } from "./approvals";
 import { agentOwnerIds } from "./audience";
@@ -519,9 +520,9 @@ export async function emailAssistant(db: Executor, orgId: string | null): Promis
 
 /** The surface emails' stage: the assistant beside the phone, between two of the onboarding's agents. */
 const surfaceCrew = (assistant: Look | undefined): Look[] => {
-  // Lia, not Ada: Ada's green and headphones read as the teal, headset assistant's twin beside it.
-  const [theo, , lia] = ONBOARDING_CREW;
-  return [theo, assistant ?? ASSISTANT_LOOK, lia];
+  // Atlas and Lia: Theo's indigo and Ada's headphones read as the blue, headset assistant's twin beside it.
+  const [, , lia, atlas] = ONBOARDING_CREW;
+  return [atlas, assistant ?? ASSISTANT_LOOK, lia];
 };
 
 /** How many agents a picture shows: two on each side of the computer still fit a 320 px phone. */
@@ -1830,10 +1831,7 @@ export async function queueAccountOpenedEmail(
   const to = payload.to as typeof from;
   const [account] = await db
     .select({
-      label: schema.machineAccounts.label,
-      kind: schema.machineAccounts.kind,
-      provider: schema.machineAccounts.provider,
-      ownerId: schema.machineAccounts.createdBy,
+      ...accountNameColumns,
       mode: right === "use" ? schema.machineAccounts.useMode : schema.machineAccounts.replyMode,
     })
     .from(schema.machineAccounts)
@@ -1871,7 +1869,7 @@ export async function queueAccountOpenedEmail(
       locale: emailLocale(owner.locale),
       orgName: org.name,
       byName: actor.name,
-      account: account.label,
+      account: accountDisplayName(account, owner.id),
       plan: planName(account.kind as BrainKind, account.provider ?? undefined),
       right,
       was: names(from),

@@ -10,7 +10,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { BUTTON_SIZES, type ButtonSize, buttonLabel, disabledLook, primaryLook, slopOf } from "./Button";
+import { BUTTON_SIZES, type ButtonSize, buttonLabel, disabledLook, primaryLook, slopOf, TINT_TEXT } from "./Button";
 import { haptics } from "./haptics";
 import { PRESS_IN, PRESS_OUT } from "./PressScale";
 import { motion, useTheme } from "./theme";
@@ -33,6 +33,11 @@ export interface HoldButtonProps {
   disabled?: boolean;
   /** The button's height and type (default `md`); a request card's footer uses `card`. */
   size?: ButtonSize;
+  /**
+   * Rests in this color instead of the ink, its words white, as `Button`'s `tint` (a request's main action in its
+   * agent's color): the sweep is then the color 30% toward black, so the white words keep their contrast over it.
+   */
+  tint?: string | undefined;
 }
 
 /** The hold's own curve: the fill starts slow and speeds up, so the end of the hold is felt coming. */
@@ -40,24 +45,33 @@ const HOLD_EASE = Easing.bezier(0.4, 0, 1, 1);
 /** Light taps while held, closer together as the fill speeds up (shares of the hold: 190 to 620 of its 700 ms). */
 const TICKS = [190, 340, 460, 550, 620].map((ms) => ms / 700);
 /**
- * The press's mark for iOS: a message's system menu (`MessageMenu`) starts before a hold fills, so a hold inside the
+ * The press's mark for iOS: a message's system menu (`SystemMenu`) starts before a hold fills, so a hold inside the
  * message (an approval's) was cancelled and the menu opened instead. A press that starts on a view with this `testID`
  * (its accessibilityIdentifier) opens no menu (`patches/expo-router@58.0.23.patch`).
  */
 export const OWN_HOLD = "own-hold";
 
 /**
- * Hold to confirm (high-risk approvals): the button rests a shade lighter and fills from the left in the ink's own
- * tone while held, slowly then faster, with light taps that come closer together and a success one when full.
- * Released early it snaps back fast on an ease-out, the taps stop, nothing asked. With reduced motion the fill is
+ * Hold to confirm (high-risk approvals): the button rests as `Button`'s primary (the ink, solid, its words padded as
+ * `Button`'s) and a lighter shade of the ink sweeps in from the left while held, slowly then faster, with light taps
+ * that come closer together and a success one when full. Released early it snaps back fast on an ease-out, the taps
+ * stop, nothing asked. With reduced motion the fill is
  * linear (it shows time passing) with one tap at the start. No icon: the words are the button. On Android it keeps its
  * size (the fill alone answers the finger), the taps are the success one alone (`haptics.light` plays nothing there),
  * and disabled it takes Material's colors as `Button` does.
  */
-export function HoldButton({ label, onConfirm, durationMs = 700, disabled = false, size = "md" }: HoldButtonProps) {
+export function HoldButton({
+  label,
+  onConfirm,
+  durationMs = 700,
+  disabled = false,
+  size = "md",
+  tint,
+}: HoldButtonProps) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const look = primaryLook(theme);
+  const ink = primaryLook(theme);
+  const look = tint ? { ...ink, gradient: [tint, tint] as const, text: TINT_TEXT } : ink;
   const off = ANDROID && disabled ? disabledLook(theme.colors) : null;
   const s = BUTTON_SIZES[size];
   const fill = useSharedValue(0);
@@ -106,7 +120,8 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
 
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.03 * press.value }] }));
-  const { bg } = theme.colors;
+  // What the sweep goes toward: the page (the ink's fill), or black under white words (`tint`).
+  const bg = tint ? "#000000" : theme.colors.bg;
 
   return (
     <Animated.View
@@ -116,6 +131,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
           borderRadius: s.radius,
           boxShadow: look.shadow,
           alignSelf: "stretch",
+          maxWidth: "100%",
           opacity: disabled && !ANDROID ? 0.5 : 1,
         },
         pressStyle,
@@ -131,24 +147,25 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         accessibilityHint={t("mobile.a11y.hold")}
         accessibilityState={{ disabled }}
         hitSlop={slopOf(s.height)}
-        style={[styles.face, { borderRadius: s.radius }]}
+        style={[styles.face, { borderRadius: s.radius, paddingHorizontal: s.padding }]}
       >
         {off ? (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: off.fill }]} />
         ) : (
+          <LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />
+        )}
+        {/* The sweep: the fill 30% toward the page (black under a tint), so the words keep their contrast over it. */}
+        <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: "left" }, fillStyle]} pointerEvents="none">
           <LinearGradient
             colors={[mixHex(look.gradient[0], bg, 0.3), mixHex(look.gradient[1], bg, 0.3)] as const}
             style={StyleSheet.absoluteFill}
           />
-        )}
-        <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: "left" }, fillStyle]} pointerEvents="none">
-          <LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />
         </Animated.View>
         <View style={[styles.edge, { backgroundColor: look.highlight }]} />
+        {/* A long translation wraps inside the padding rather than ending in … on a narrow card. */}
         <RNText
-          numberOfLines={1}
           maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[buttonLabel(s), { color: off ? off.text : look.text }]}
+          style={[buttonLabel(s), styles.words, { color: off ? off.text : look.text }]}
         >
           {label}
         </RNText>
@@ -167,4 +184,5 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   edge: { position: "absolute", left: 0, right: 0, top: 0, height: 1 },
+  words: { flexShrink: 1, textAlign: "center", paddingVertical: 4 },
 });

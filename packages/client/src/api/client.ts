@@ -1,3 +1,4 @@
+import type { TrackerSend } from "@agenteschat/analytics";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import type { CodeApi } from "../code/api";
@@ -64,6 +65,7 @@ import type {
   AgentMailboxInput,
   AgentOwnMcp,
   AgentOwnMcpChange,
+  AgentPerformance,
   AgentPlanUsage,
   AgentProposal,
   AgentProxies,
@@ -223,6 +225,7 @@ import type {
   JoinClaim,
   JoinRequest,
   LearnedSkill,
+  LinkPreview,
   LiveActivityInput,
   LocalSpeech,
   Machine,
@@ -342,6 +345,7 @@ import type {
   SeriesScope,
   ServerTelemetry,
   SetupStep,
+  SharedLocationInput,
   SidebarItem,
   SidebarItems,
   SidebarPlace,
@@ -548,6 +552,13 @@ export interface ApiClient {
     updateMe(input: { locale: AppLocale; auto?: boolean }): Promise<void>;
     /** My own area, asked once during the onboarding, or `skipped` (`PUT /me/work-area`). */
     setWorkArea(area: WorkAreaAnswer): Promise<void>;
+    /** Whether the server sends product analytics about me (`PUT /me/product-analytics`), on every device. */
+    setProductAnalytics(on: boolean): Promise<void>;
+    /**
+     * One call of product analytics' tracker (`POST /t/{call}`, ADR 0274, `@agenteschat/analytics`): sent even as the
+     * page closes. The answer's JSON (`i` reads it), or nothing.
+     */
+    track: TrackerSend;
     /** A one-time sign-in for the phone app, shown as a QR code. */
     phoneSignIn(): Promise<PhoneSignIn>;
     /**
@@ -749,6 +760,12 @@ export interface ApiClient {
       plan?: string,
     ): Promise<{ url: string; expiresAt: string }>;
     /**
+     * The sealed address of what the billing service takes off the workspace's plans for you (owners and admins; ADR
+     * 0079): the browser reads it with its own cookies, adding `locale`, within 5 minutes. `billing.off` 404 on a
+     * server without billing.
+     */
+    billingOffer(orgId: string): Promise<{ url: string; expiresAt: string }>;
+    /**
      * Its payer moves the workspace's plan to `to`, another workspace where they manage billing that has no plan in
      * force (ADR 0079): the billing service moves it within a minute. `billing.off` 404 on a server without billing.
      */
@@ -877,6 +894,8 @@ export interface ApiClient {
     list(orgId: string): Promise<Agent[]>;
     /** Its month by account and day, and the account it thinks with now (ADR 0063). */
     planUsage(orgId: string, agentId: string): Promise<AgentPlanUsage>;
+    /** Its last seven days against its usual week (its owner or an admin). */
+    performance(orgId: string, agentId: string): Promise<AgentPerformance>;
     /** The agents as a team: grouped by person, with who consulted whom in the last day. */
     team(orgId: string): Promise<Team>;
     /**
@@ -1343,6 +1362,8 @@ export interface ApiClient {
     undoLink(token: string): Promise<{ unlinked: boolean; login: string }>;
     /** The server's owner: removes the app made from Settings. */
     removeSettings(): Promise<GitHubAppSetup>;
+    /** The server's owner: this server's callback URL was added in the app's settings on GitHub. */
+    addCallback(): Promise<GitHubAppSetup>;
     /** Repositories the organization's GitHub reaches, by account. */
     repositories(orgId: string): Promise<GitHubRepositories>;
     /** The organizations the GitHub connection reaches now, and GitHub's page to grant more (admins). */
@@ -1531,6 +1552,8 @@ export interface ApiClient {
     moveAccountInOrder(orgId: string, accountId: string, index: number): Promise<AccountOrderGroup>;
     /** Its owner names it (1 to 40 characters). */
     renameAccount(orgId: string, machineId: string, accountId: string, label: string): Promise<MachineAccount>;
+    /** Whoever manages it lifts its provider's hold (`MachineAccount.hold`): the next turn tries it again. */
+    retryAccount(orgId: string, machineId: string, accountId: string): Promise<MachineAccount>;
     /** Its owner (or whoever connected the computer) disconnects it; the computer signs it out and deletes it. */
     removeAccount(orgId: string, machineId: string, accountId: string): Promise<void>;
     /**
@@ -1768,6 +1791,8 @@ export interface ApiClient {
     answer(orgId: string, questionId: string, input: { choice?: string; text?: string }): Promise<AgentQuestion>;
     /** Skips it: the agent goes on without an answer. */
     dismiss(orgId: string, questionId: string): Promise<AgentQuestion>;
+    /** Shares the person's location once, for a location question (`kind: "location"`): the agent continues. */
+    shareLocation(orgId: string, questionId: string, input: SharedLocationInput): Promise<AgentQuestion>;
   };
   /** Secrets agents ask for (ADR 0027): only the person asked answers; the value goes sealed. */
   secrets: {
@@ -2573,6 +2598,14 @@ export interface ApiClient {
   gifs?: {
     /** Free text (`q`), a category, or neither (what is trending), at the workspace's rating. */
     search(orgId: string, query: GifQuery): Promise<GifPage>;
+  };
+  /**
+   * Link previews (ADR 0278): what a page says about itself, read by our server for the card under an address in a
+   * message (`messageId`). Every member; rate limited per person (429). `preview` null: nothing to show, or an address
+   * an agent made up.
+   */
+  links?: {
+    preview(orgId: string, url: string, messageId: string): Promise<{ preview: LinkPreview | null }>;
   };
   /**
    * AI apps (ADR 0119): the consent page an app's sign-in opens (`/autorizar?req=`), and Settings → AI apps. A

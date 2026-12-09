@@ -1237,7 +1237,8 @@
       "composer.add.tipAgent",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "channel.routineKind"
     ],
     "de": [
       "rightHand.place.online",
@@ -1774,7 +1775,8 @@
       "recents.where.code",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "channel.routineKind"
     ],
     "it": [
       "rightHand.place.online",
@@ -2204,7 +2206,8 @@
       "composer.add.tipEmoji",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "channel.routineKind"
     ],
     "nl": [
       "rightHand.place.online",
@@ -2260,7 +2263,6 @@
       "agentComputer.state.offline",
       "agentPage.access.filter",
       "agentPage.activity.filters.routines",
-      "agentPage.activity.inMonth",
       "agentPage.activity.routine",
       "agentPage.activity.runs",
       "agentPage.activity.title",
@@ -2269,12 +2271,10 @@
       "agentPage.fields.machine",
       "agentPage.fields.model",
       "agentPage.fields.skills",
-      "agentPage.numbers.runs",
       "agentPage.overview.routines",
       "agentPage.settings.budget",
       "agentPage.ficha.computer",
       "agentPage.settings.computer",
-      "agentPage.stats.runs",
       "agentPage.work.brain.account",
       "agentPage.work.brain.advanced.context",
       "agentPage.work.brain.off",
@@ -2920,7 +2920,8 @@
       "composer.add.tipAgent",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "channel.routineKind"
     ],
     "ja": [
       "live.sheet.args.k",
@@ -4847,7 +4848,9 @@
       "calendar.participantsCount",
       "voice.nowPlayingFile",
       "chats.view.sections",
-      "sections.title"
+      "sections.title",
+      "settings.machine.agents",
+      "settings.machine.version"
     ],
     "de": [
       "dashboards.example.status1",
@@ -4932,7 +4935,8 @@
       "aiHub.limits",
       "aiHub.choice.api",
       "voice.nowPlayingFile",
-      "taskManager.routine"
+      "taskManager.routine",
+      "settings.machine.version"
     ],
     "it": [
       "dashboards.example.rank3",
@@ -5097,7 +5101,8 @@
       "aiHub.missionAi",
       "taskManager.sections.later",
       "taskManager.routine",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "settings.machine.agents"
     ],
     "ja": [
       "devices.os.android",

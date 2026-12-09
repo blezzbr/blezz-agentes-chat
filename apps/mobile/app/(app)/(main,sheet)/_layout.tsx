@@ -8,6 +8,7 @@ import { noteBaseStack, type StackState } from "@/features/dock/sheets";
 import { noteScreenMove } from "@/features/lightbox/screen";
 import { isStill, STILL_PARAM } from "@/features/links/landing";
 import { ScreenError } from "@/features/shared/ScreenError";
+import { isFromSky, YOU_SKY_PARAM, YOU_SKY_PUSH } from "@/features/you-sky/logic";
 import { coverBarOptions, usePushedOptions, useScrollUnderPushedOptions, useSideInsets, useTheme } from "@/ui";
 import { LandOn } from "@/ui/navigation";
 import { noteTransitionEnd } from "@/ui/transition";
@@ -51,6 +52,8 @@ const stackListeners = ({
     // mounts later.
     if (!e.data?.closing) noteTransitionEnd(route.key);
     if (!e.data?.closing && isStill(route.params)) navigation.setParams({ [STILL_PARAM]: undefined });
+    // The You screen opened by the swipe's sky drops its crossfade once it is up: going back slides (ADR 0035).
+    if (!e.data?.closing && isFromSky(route.params)) navigation.setParams({ [YOU_SKY_PARAM]: undefined });
   },
 });
 
@@ -64,16 +67,8 @@ const mainListeners = (props: Parameters<typeof stackListeners>[0]) => ({
   state: (e: { data?: { state?: StackState } }) => noteBaseStack(e.data?.state),
 });
 
-/** Create an agent's steps (`new-agent/*`), one pushed screen each. */
-const NEW_AGENT_ROUTES = [
-  "new-agent/index",
-  "new-agent/role",
-  "new-agent/identity",
-  "new-agent/instructions",
-  "new-agent/review",
-  "new-agent/import",
-  "new-agent/import-preview",
-];
+/** Create an agent's screens (`new-agent/*`): where it starts, its card, and bringing agents from another app. */
+const NEW_AGENT_ROUTES = ["new-agent/index", "new-agent/card", "new-agent/import", "new-agent/import-preview"];
 
 /** Código's screens on the grouped gray (ADR 0215): the list, a new session and where it works, a session's Git and
  * Files, a folder, a diff and who is in it. */
@@ -192,7 +187,7 @@ function useScreenOptions() {
       "connect-ai/plan": connectAi,
       "connect-ai/key": connectAi,
       "connect-ai/makers": connectAi,
-      // Create an agent: one pushed screen per step, on the grouped gray its steps draw on (no white flash in a push).
+      // Create an agent: its pushed screens on the grouped gray they draw on (no white flash in a push).
       ...Object.fromEntries(NEW_AGENT_ROUTES.map((name) => [name, connectAi])),
       // Código: its grouped screens on the gray they draw on, as the steps above (no white flash in a push).
       ...Object.fromEntries(CODING_GROUPED_ROUTES.map((name) => [name, connectAi])),
@@ -238,6 +233,8 @@ function useScreenOptions() {
       if (route.name === SECTION_ROUTE) return section(route.params);
       const options = own[route.name] ?? page;
       if (isStill(route.params)) return { ...options, animation: "none" };
+      // The You screen opened by the swipe on Chats: a crossfade between the two equal skies (`YOU_SKY_PUSH`).
+      if (isFromSky(route.params)) return { ...options, ...YOU_SKY_PUSH };
       return options;
     };
   }, [colors, pushed, scrollUnder, side, section]);

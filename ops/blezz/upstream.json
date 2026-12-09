@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/agentes-chat/agentes-chat",
-  "version": "0.1.24",
-  "revision": "68805e0614431cf9016690583f8e5e2394b8a88c",
+  "version": "0.1.29",
+  "revision": "ab8d336e8517f49963586a8ac584cacabe4bf5e7",
   "backports": [],
   "included_fixes": [
     {
