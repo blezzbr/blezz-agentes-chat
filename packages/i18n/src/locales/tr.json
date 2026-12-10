@@ -654,6 +654,7 @@
       "password": "Sizi yeniden görmek güzel.",
       "passwordLead": "Şimdi şifreniz.",
       "wrong": "Bu şifre eşleşmedi.",
+      "invalidCredentials": "E-posta adresi veya parola yanlış.",
       "social": "{{providers}} ile giriş yapıyorsunuz.",
       "socialLead": "Bu hesabın şifresi yok. Buradan devam edin.",
       "createPassword": "Bir şifre oluşturmayı tercih ederim",

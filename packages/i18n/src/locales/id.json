@@ -637,6 +637,7 @@
       "password": "Senang bertemu lagi.",
       "passwordLead": "Sekarang kata sandimu.",
       "wrong": "Kata sandi itu tidak cocok.",
+      "invalidCredentials": "Email atau kata sandi salah.",
       "social": "Kamu masuk dengan {{providers}}.",
       "socialLead": "Akun ini tidak punya kata sandi. Lanjutkan di sini.",
       "createPassword": "Aku lebih suka membuat kata sandi",

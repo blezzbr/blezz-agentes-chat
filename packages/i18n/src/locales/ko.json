@@ -637,6 +637,7 @@
       "password": "다시 만나서 반가워요.",
       "passwordLead": "이제 비밀번호를 입력하세요.",
       "wrong": "비밀번호가 맞지 않아요.",
+      "invalidCredentials": "이메일 주소 또는 비밀번호가 올바르지 않습니다.",
       "social": "{{providers}}(으)로 로그인하는 계정이에요.",
       "socialLead": "이 계정에는 비밀번호가 없어요. 여기서 계속하세요.",
       "createPassword": "비밀번호를 만들게요",

@@ -1562,6 +1562,9 @@
   "auth.flow.wrong": {
     "value": "That password didn't match."
   },
+  "auth.flow.invalidCredentials": {
+    "value": "Incorrect email or password."
+  },
   "auth.flow.social": {
     "value": "You sign in with {{providers}}."
   },

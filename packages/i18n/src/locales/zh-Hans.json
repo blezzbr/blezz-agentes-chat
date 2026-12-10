@@ -637,6 +637,7 @@
       "password": "欢迎回来。",
       "passwordLead": "请输入密码。",
       "wrong": "密码不对。",
+      "invalidCredentials": "邮箱地址或密码不正确。",
       "social": "你通过 {{providers}} 登录。",
       "socialLead": "这个账号没有密码。请在这里继续。",
       "createPassword": "我想设置一个密码",

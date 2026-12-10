@@ -671,6 +671,7 @@
       "password": "Ravi de vous revoir.",
       "passwordLead": "Maintenant, votre mot de passe.",
       "wrong": "Ce mot de passe ne correspond pas.",
+      "invalidCredentials": "L’adresse e-mail ou le mot de passe est incorrect.",
       "social": "Vous vous connectez avec {{providers}}.",
       "socialLead": "Ce compte n'a pas de mot de passe. Continuez ici.",
       "createPassword": "Je préfère créer un mot de passe",

@@ -654,6 +654,7 @@
       "password": "Schön, dich wiederzusehen.",
       "passwordLead": "Jetzt dein Passwort.",
       "wrong": "Das Passwort passt nicht.",
+      "invalidCredentials": "E-Mail-Adresse oder Passwort ist falsch.",
       "social": "Du meldest dich mit {{providers}} an.",
       "socialLead": "Dieses Konto hat kein Passwort. Mach hier weiter.",
       "createPassword": "Ich erstelle lieber ein Passwort",
