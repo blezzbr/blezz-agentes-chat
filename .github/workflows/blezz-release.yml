@@ -11,7 +11,7 @@ on:
         options: [publish, preview, validate]
         default: publish
       changes:
-        description: "Mudanças da Blezz, uma por linha. Vazio indica só atualização da base."
+        description: "Opcional. Substitui as notas automáticas da Blezz, uma mudança por linha."
         type: string
         required: false
 
@@ -35,6 +35,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: read
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       BLEZZ_CHANGES: ${{ inputs.changes }}
@@ -43,6 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Validate revision and generate release notes
         id: release
@@ -60,7 +62,7 @@ jobs:
           changes = [line.strip() for line in os.environ["BLEZZ_CHANGES"].splitlines() if line.strip()]
           Path("blezz-changes.json").write_text(json.dumps({"changes": changes}))
           PY
-            args+=(--changes blezz-changes.json)
+            args+=(--auto-changes --changes blezz-changes.json)
           fi
           python3 ops/blezz/release.py notes "$tag" "${args[@]}" \
             --image "$DOCKERHUB_IMAGE:$tag" \

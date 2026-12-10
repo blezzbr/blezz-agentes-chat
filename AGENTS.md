@@ -80,9 +80,10 @@ upstream. Infrastructure records and private operating details live in the separ
   The workflow determines the next `blezz-v<upstream-version>-r<N>` tag,
   starting at `r1` on a new base and incrementing the published revision on the
   same base. Preserve published tags. The server reports the upstream version.
-- Review the fork diff and enter Blezz changes in the workflow's optional notes field.
-  Leave the field empty when the release only adopts upstream. The release includes the
-  full official notes for every published server version adopted since the prior base.
+- Review the release preview. Blezz notes come from PRs merged since the previous release,
+  excluding upstream sync PRs. Use the optional notes field to replace the automatic list.
+  The release includes the full official notes for every published server version adopted
+  since the prior base.
 - Keep [CI](.github/workflows/blezz-ci.yml) selective by changed area. Documentation-only edits
   should skip the builds. The manual release runs on standard cloud GitHub Actions runners
   for Linux amd64 and arm64.
