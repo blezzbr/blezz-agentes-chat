@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
+import { setSignupMode } from "@agenteschat/engine";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -66,4 +67,22 @@ test("rate limited per address; another origin is refused", async () => {
 
 test("auth-config says whether 'forgot password' can send its e-mail", async () => {
   expect(await (await browser(t)("/api/app/auth-config")).json()).toHaveProperty("passwordReset");
+});
+
+test("auth-config only enables direct browser login when opted in, initialized and invitation-only", async () => {
+  const enabled = async (server: TestServer) =>
+    ((await (await browser(server)("/api/app/auth-config")).json()) as { directWebLogin: boolean }).directWebLogin;
+  await signUp(browser(t), "owner@example.com");
+  expect(await enabled(t)).toBe(false);
+
+  const optedIn = await createTestServer({ env: { BLEZZ_DIRECT_WEB_LOGIN: "true" } });
+  try {
+    expect(await enabled(optedIn)).toBe(false);
+    await signUp(browser(optedIn), "owner@example.com");
+    expect(await enabled(optedIn)).toBe(true);
+    await setSignupMode(optedIn.db, "open");
+    expect(await enabled(optedIn)).toBe(false);
+  } finally {
+    await optedIn.close();
+  }
 });

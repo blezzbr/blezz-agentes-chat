@@ -191,6 +191,85 @@ describe("Tem um código? (a sign-in another device of the person's shows)", () 
   });
 });
 
+describe("Entrar (login direto na web)", () => {
+  const directConfig = { directWebLogin: true };
+
+  test("signs in on the same form and returns to the requested page after rejecting invalid credentials", async () => {
+    const state = seedState({ me: null, authConfig: directConfig });
+    const signedIn = seedState().me;
+    const { auth, calls } = createFakeAuth({ onSignIn: () => (state.me = signedIn) });
+    const signIn = auth.signIn;
+    auth.signIn = async (input) => {
+      if (input.password === "correct horse") return signIn(input);
+      calls.push({ method: "signIn", args: [input] });
+      return { ok: false, status: 401, message: "Invalid credentials" };
+    };
+    const { api } = authApi(NEW, { state });
+    const target = `/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=budget`;
+    const { router } = await renderApp(
+      `/login?${new URLSearchParams({ redirect: target, email: "ana@example.com" })}`,
+      {
+        api,
+        auth,
+      },
+    );
+
+    const email = screen().getByLabelText<HTMLInputElement>("E-mail");
+    const password = screen().getByLabelText<HTMLInputElement>("Senha");
+    expect(email.value).toBe("ana@example.com");
+    expect(email.form).toBe(password.form);
+    expect(lead()).toBeNull();
+    expect(screen().queryByRole("button", { name: /Trocar|Continuar com GitHub/ })).toBeNull();
+    expect(document.querySelector(".auth__place")).toBeNull();
+
+    await type("Senha", "senha-errada");
+    await press("Mostrar senha");
+    expect(password.type).toBe("text");
+    await press("Esconder senha");
+    expect(password.type).toBe("password");
+    await press(/^Entrar/);
+    expect(screen().getByRole("alert").textContent).toBe("E-mail ou senha incorretos.");
+    expect(router.state.location.pathname).toBe("/login");
+
+    await type("Senha", "correct horse");
+    await press(/^Entrar/);
+    expect(state.calls.some((call) => call.method === "account.signInOptions")).toBe(false);
+    expect(calls.map((call) => call.method)).toEqual(["signIn", "signIn"]);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    expect(router.state.location.search).toEqual({ tab: "settings", sec: "budget" });
+  });
+
+  test("code and password recovery use their existing flows and return to both fields", async () => {
+    const state = seedState({ me: null, authConfig: directConfig });
+    const signedIn = seedState().me;
+    const { auth, calls } = createFakeAuth();
+    const signInCode = auth.signInCode;
+    auth.signInCode = async (code) => {
+      state.me = signedIn;
+      return signInCode(code);
+    };
+    const { api } = authApi(ACCOUNT, { state, reset: true });
+    const { router } = await renderApp(`/login?redirect=/org/${ORG_ID}/drive`, { api, auth });
+
+    await press("Tem um código?");
+    expect(screen().getByLabelText("Código de entrada")).toBeTruthy();
+    await press("Voltar");
+    await type("E-mail", "ana@example.com");
+    await press("Esqueci a senha");
+    await press(/^Enviar link/);
+    expect(calls[0]?.method).toBe("requestPasswordReset");
+    await press("Voltar para entrar");
+    expect(screen().getByLabelText<HTMLInputElement>("E-mail").value).toBe("ana@example.com");
+    expect(screen().getByLabelText("Senha")).toBeTruthy();
+
+    await press("Tem um código?");
+    await type("Código de entrada", "abcd-efgh");
+    await press(/^Entrar/);
+    expect(calls.at(-1)).toEqual({ method: "signInCode", args: ["ABCD-EFGH"] });
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/drive`);
+  });
+});
+
 describe("Entrar (e-mail primeiro)", () => {
   test("the e-mail has a password: a wrong one frowns and offers a link; the right one enters", async () => {
     const state = seedState({ me: null });
@@ -962,7 +1041,7 @@ describe("Aceitar convite", () => {
       {},
       {
         path: `/invite/inv?mail=${proof}`,
-        seed: { authConfig: { termsUrl: "/termos", privacyUrl: "/privacidade" } },
+        seed: { authConfig: { directWebLogin: true, termsUrl: "/termos", privacyUrl: "/privacidade" } },
         auth: (fake) => {
           const signUp = auth.signUp;
           auth.signUp = async (input, humanCheck) => {
@@ -1326,6 +1405,21 @@ describe("A verificação contra robôs (agentes.chat Cloud)", () => {
   };
   const lookups = (state: { calls: { method: string; args: unknown[] }[] }) =>
     state.calls.filter((c) => c.method === "account.signInOptions").map((c) => c.args);
+
+  test("direct web login requests a sign-in token and sends it with the password", async () => {
+    const cf = installTurnstile();
+    const { api, state } = checkedApi(ACCOUNT);
+    const config = api.account.authConfig;
+    api.account.authConfig = async () => ({ ...(await config()), directWebLogin: true });
+    const { auth, calls } = createFakeAuth({ signIn: { ok: false, status: 401, message: "Invalid" } });
+    await renderApp("/login", { api, auth });
+    await type("E-mail", "marina@acme.com.br");
+    await type("Senha", "senha-errada");
+    await press(/^Entrar/);
+    expect(cf.widgets.map((w) => w.options.action)).toEqual(["sign-in"]);
+    expect(lookups(state)).toEqual([]);
+    expect(calls.at(-1)?.args).toEqual([{ email: "marina@acme.com.br", password: "senha-errada" }, "w1-1"]);
+  });
 
   test("no site key: nothing loads from Cloudflare, and calls go without a token", async () => {
     installTurnstile();
