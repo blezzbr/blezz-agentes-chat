@@ -637,6 +637,7 @@
       "password": "おかえりなさい。",
       "passwordLead": "次はパスワードです。",
       "wrong": "パスワードが一致しませんでした。",
+      "invalidCredentials": "メールアドレスまたはパスワードが正しくありません。",
       "social": "{{providers}}でログインしています。",
       "socialLead": "このアカウントにはパスワードがありません。ここから続けてください。",
       "createPassword": "パスワードを作成したい",

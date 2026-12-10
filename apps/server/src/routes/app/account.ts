@@ -429,6 +429,9 @@ export function accountRoutes(deps: AppDeps) {
             signupOpen: z
               .boolean()
               .openapi({ description: "Offer the sign-up form (invited people can always sign up)." }),
+            directWebLogin: z.boolean().openapi({
+              description: "Show the direct browser login form on an initialized invitation-only instance.",
+            }),
             firstRun: z.boolean().openapi({ description: "No account exists yet: show first-run setup." }),
             ownerClaim: z.boolean().openapi({
               description: "No account yet, and only the owner link (`OWNER_CLAIM_SHA256`) creates the first one.",
@@ -537,6 +540,7 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const users = await countUsers(db);
+      const open = await signupOpen(db, config, users);
       // The first account of an installation that waits for its owner's link or key is made there, not here.
       const ownerWaits = users === 0 && signupPolicy(config).ownerByLink;
       const reportsTo = (dsn: string | undefined) =>
@@ -550,7 +554,8 @@ export function accountRoutes(deps: AppDeps) {
           // loopback address while people use another (ADR 0265 §5).
           ...authUiConfig(config, Boolean(look) || atLoopbackBesidePublic(config, host)),
           publicUrl: config.PUBLIC_URL.replace(/\/$/, ""),
-          signupOpen: await signupOpen(db, config, users),
+          signupOpen: open,
+          directWebLogin: config.BLEZZ_DIRECT_WEB_LOGIN && users > 0 && !open,
           firstRun: users === 0 && !ownerWaits,
           ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
           passwordReset: deps.adapters.email.delivers === true,

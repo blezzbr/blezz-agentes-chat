@@ -271,6 +271,8 @@ export interface AuthConfig {
    */
   publicUrl?: string;
   signupOpen: boolean;
+  /** Show the direct browser login form. Absent on servers without this option. */
+  directWebLogin?: boolean;
   firstRun: boolean;
   /** No account yet, and the first one only through the owner link (`/owner#claim=…`; absent: false). */
   ownerClaim?: boolean;

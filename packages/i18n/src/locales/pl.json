@@ -688,6 +688,7 @@
       "password": "Miło cię znowu widzieć.",
       "passwordLead": "Teraz twoje hasło.",
       "wrong": "To hasło się nie zgadza.",
+      "invalidCredentials": "Nieprawidłowy adres e-mail lub hasło.",
       "social": "Logujesz się przez {{providers}}.",
       "socialLead": "To konto nie ma hasła. Kontynuuj tutaj.",
       "createPassword": "Wolę utworzyć hasło",

@@ -671,6 +671,7 @@
       "password": "Che bello rivederti.",
       "passwordLead": "Ora la tua password.",
       "wrong": "Quella password non corrisponde.",
+      "invalidCredentials": "Indirizzo email o password non corretti.",
       "social": "Accedi con {{providers}}.",
       "socialLead": "Questo account non ha una password. Continua qui.",
       "createPassword": "Preferisco creare una password",

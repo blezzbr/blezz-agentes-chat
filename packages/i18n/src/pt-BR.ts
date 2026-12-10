@@ -684,6 +684,7 @@ export const ptBR = {
       password: "Bom te ver de novo.",
       passwordLead: "Agora a sua senha.",
       wrong: "Essa senha não bateu.",
+      invalidCredentials: "E-mail ou senha incorretos.",
       social: "Você entra com {{providers}}.",
       socialLead: "Essa conta não tem senha. Continue por aqui.",
       createPassword: "Prefiro criar uma senha",

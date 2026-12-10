@@ -289,6 +289,12 @@ export const envVars = {
       "Forces sign-up open: anyone can create an account. When off (default), the **first** account can sign up (it becomes owner of the installation), and after it sign-up is by invitation only until the operator API's sign-up mode is set to open, live, with no restart (ADR 0078). Keep it off on a self-hosted instance reachable from the internet.",
     section: "Sign-in",
   },
+  BLEZZ_DIRECT_WEB_LOGIN: {
+    schema: z.stringbool().default(false),
+    description:
+      "Show email and password together on the browser login page when the instance has accounts and sign-up is by invitation only.",
+    section: "Sign-in",
+  },
   OWNER_CLAIM_SHA256: {
     schema: z
       .string()

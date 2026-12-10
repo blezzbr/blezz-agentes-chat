@@ -218,7 +218,12 @@ export function AuthPage({
   const navigate = useNavigate();
   const qc = useQueryClient();
   const config = useAuthConfig();
-  const [step, setStep] = useState<Step>("email");
+  const desktop = inDesktopApp();
+  // The login route preloads the server's mode. Keep the flow stable while the person signs in.
+  const [direct] = useState(() => start === "in" && !desktop && config.data?.directWebLogin === true);
+  const entryStep = direct ? "password" : "email";
+  const [step, setStep] = useState<Step>(entryStep);
+  const directCredentials = direct && step === "password";
   const [email, setEmail] = useState(() => initialEmail ?? sessionStore.get(STORAGE_KEYS.signInEmail) ?? "");
   // Read once: a later visit to the sign-in (after signing out) starts empty again.
   useEffect(() => {
@@ -243,7 +248,6 @@ export function AuthPage({
   const allProviders = useSocialProviders();
   const termsUrl = config.data?.termsUrl;
   const privacyUrl = config.data?.privacyUrl;
-  const desktop = inDesktopApp();
   const instance = useQuery(instanceQuery(api));
   const [hosting, setHosting] = useState(false);
   const lastId = useId();
@@ -365,7 +369,7 @@ export function AuthPage({
   // refusal stays in view.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, for the e-mail in the link
   useEffect(() => {
-    if (initialEmail && isEmail(initialEmail) && !refused) void lookUp(initialEmail);
+    if (!direct && initialEmail && isEmail(initialEmail) && !refused) void lookUp(initialEmail);
   }, []);
 
   // `to` is a path with its query (an email's `?open=`, `?connect=ai`): an href, not a route. One under /api/ (an
@@ -392,7 +396,7 @@ export function AuthPage({
     if (!result.ok) {
       setWrong(result.status === 401);
       // Checked by code: a refused origin is a 403 too, and its own words tell an admin what to fix.
-      setError(result.status === 401 ? null : authErrorText(t, result));
+      setError(result.status === 401 ? (direct ? t("auth.flow.invalidCredentials") : null) : authErrorText(t, result));
       return;
     }
     rememberSignIn("email");
@@ -461,7 +465,7 @@ export function AuthPage({
     step === "email" || step === "forgot"
       ? isEmail(email)
       : step === "password"
-        ? password.length > 0
+        ? password.length > 0 && (!direct || isEmail(email))
         : step === "name"
           ? name.trim().length > 0
           : step === "newPassword"
@@ -564,7 +568,11 @@ export function AuthPage({
   // A step with nothing to add under its question has no lead: the field and its help line say the rest.
   const bubble: Record<Step, [string, string?]> = {
     email: start === "up" ? [t("auth.flow.emailUp")] : [t("auth.flow.email"), purpose ?? t("auth.flow.emailLead")],
-    password: wrong ? [t("auth.flow.wrong")] : [t("auth.flow.password"), purpose ?? t("auth.flow.passwordLead")],
+    password: direct
+      ? [t("auth.flow.password"), purpose ?? undefined]
+      : wrong
+        ? [t("auth.flow.wrong")]
+        : [t("auth.flow.password"), purpose ?? t("auth.flow.passwordLead")],
     social: [t("auth.flow.social", { providers: providerNames }), t("auth.flow.socialLead")],
     noPassword: [t("auth.flow.noPassword"), local ? t("auth.desktopOwner.text") : t("auth.flow.noPasswordLead")],
     name: [t("auth.flow.name"), t("auth.flow.nameLead")],
@@ -594,11 +602,20 @@ export function AuthPage({
   const shown: Step = config.data?.ownerClaim ? "ownerWaits" : step;
   const [title, lead] = bubble[shown];
 
-  const fix = step === "email" || step === "forgot" ? emailTypoFix(email) : null;
+  const fix = step === "email" || step === "forgot" || directCredentials ? emailTypoFix(email) : null;
+  const resetBack = direct || options?.password ? "password" : "email";
+  const changeEmail = (value: string) => {
+    setEmail(value);
+    if (directCredentials && wrong) {
+      setWrong(false);
+      setError(null);
+    }
+  };
   const help = passwordHelp(t, password);
   const mail = webmailOf(email);
   // Only with an address typed: a provider's sign-in has none, and its account is the one picked at the provider.
   const who = email.trim() !== "" &&
+    !directCredentials &&
     step !== "email" &&
     step !== "forgot" &&
     step !== "sent" &&
@@ -655,9 +672,11 @@ export function AuthPage({
         type={show ? "text" : "password"}
         aria-label={fresh ? t("invite.createPassword") : t("auth.password")}
         autoComplete={fresh ? "new-password" : "current-password"}
+        placeholder={directCredentials ? t("auth.password") : undefined}
         value={password}
         onChange={(e) => {
           setPassword(e.target.value);
+          if (directCredentials && wrong) setError(null);
           setWrong(false);
         }}
         onKeyDown={capsKey}
@@ -665,7 +684,7 @@ export function AuthPage({
         onFocus={() => setPassFocus(true)}
         onBlur={() => setPassFocus(false)}
         invalid={wrong || (fresh && help.invalid)}
-        autoFocus
+        autoFocus={!directCredentials}
       />
       <Button
         type="button"
@@ -740,22 +759,22 @@ export function AuthPage({
                 </>
               )}
 
-              {(step === "email" || step === "forgot") && (
+              {(step === "email" || step === "forgot" || directCredentials) && (
                 <div className="auth__field">
                   <Input
                     className="auth__big"
                     type="email"
                     inputMode="email"
                     aria-label={t("auth.email")}
-                    autoComplete="email"
+                    autoComplete={directCredentials ? "username" : "email"}
                     placeholder={t("auth.flow.emailPlaceholder")}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    invalid={error !== null && !providerRefused && !ownerRefused}
+                    onChange={(e) => changeEmail(e.target.value)}
+                    invalid={directCredentials ? wrong : error !== null && !providerRefused && !ownerRefused}
                     autoFocus
                   />
                   {fix && (
-                    <button type="button" className="auth__fix" onClick={() => setEmail(fix)}>
+                    <button type="button" className="auth__fix" onClick={() => changeEmail(fix)}>
                       {t("auth.flow.didYouMean", { email: fix })}
                     </button>
                   )}
@@ -860,14 +879,14 @@ export function AuthPage({
                 </>
               )}
 
-              {step === "email" && start === "in" && !local && (
+              {((step === "email" && start === "in" && !local) || directCredentials) && (
                 <button type="button" className="auth__quiet" onClick={() => go("code")}>
                   {t("auth.code.ask")}
                 </button>
               )}
 
               {step === "code" && (
-                <button type="button" className="auth__quiet" onClick={() => go("email")}>
+                <button type="button" className="auth__quiet" onClick={() => go(entryStep)}>
                   {t("auth.flow.back")}
                 </button>
               )}
@@ -954,17 +973,13 @@ export function AuthPage({
                     </button>
                   </>
                 ) : (
-                  <Button type="button" size="lg" block onClick={() => go(options?.password ? "password" : "email")}>
+                  <Button type="button" size="lg" block onClick={() => go(resetBack)}>
                     {t("auth.forgotHere.back")}
                   </Button>
                 ))}
 
               {step === "forgot" && (
-                <button
-                  type="button"
-                  className="auth__quiet"
-                  onClick={() => go(options?.password ? "password" : "email")}
-                >
+                <button type="button" className="auth__quiet" onClick={() => go(resetBack)}>
                   {t("auth.flow.back")}
                 </button>
               )}
@@ -984,7 +999,7 @@ export function AuthPage({
                 </>
               )}
 
-              {(step === "email" || step === "newPassword") && (
+              {(step === "email" || step === "newPassword" || directCredentials) && (
                 <TermsLine
                   terms={termsUrl}
                   privacy={privacyUrl}
@@ -994,14 +1009,14 @@ export function AuthPage({
             </Locked>
           </div>
         )}
-        {serverLine}
+        {!direct && serverLine}
         {stays && (
           <button type="button" className="auth__quiet" onClick={() => void navigate({ to: "/" })}>
             {t("auth.flow.backToAccount", { name: stays.user.name })}
           </button>
         )}
       </form>
-      {!desktop && cloudHere !== undefined && (
+      {!direct && !desktop && cloudHere !== undefined && (
         <HostingSheet open={hosting} onOpenChange={setHosting} here={here} cloud={cloudHere} />
       )}
     </AuthShell>

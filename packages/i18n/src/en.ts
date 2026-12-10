@@ -697,6 +697,7 @@ export const en = {
       password: "Good to see you again.",
       passwordLead: "Now your password.",
       wrong: "That password didn't match.",
+      invalidCredentials: "Incorrect email or password.",
       social: "You sign in with {{providers}}.",
       socialLead: "This account has no password. Continue here.",
       createPassword: "I'd rather create a password",

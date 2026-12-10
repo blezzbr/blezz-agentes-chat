@@ -654,6 +654,7 @@
       "password": "Fijn je weer te zien.",
       "passwordLead": "Nu je wachtwoord.",
       "wrong": "Dat wachtwoord klopt niet.",
+      "invalidCredentials": "Onjuist e-mailadres of wachtwoord.",
       "social": "Je logt in met {{providers}}.",
       "socialLead": "Dit account heeft geen wachtwoord. Ga hier verder.",
       "createPassword": "Ik maak liever een wachtwoord",
