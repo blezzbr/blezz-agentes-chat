@@ -44,10 +44,13 @@ Ordinary documentation edits skip the workflow. Both workflows use standard
 GitHub-hosted runners.
 
 After merging, open **Actions → Publicar imagem Blezz → Run workflow** on
-`main`. Keep `operation=publish`. Enter Blezz changes since the previous
-release in `changes`, one per line. Leave it blank for an upstream-only
-update. The workflow calculates the tag from `upstream.json` and published
-releases, and builds, tests, and publishes from the selected commit.
+`main`. Keep `operation=publish`. Leave `changes` blank to list the titles
+and links of Blezz PRs merged into `main` between the previous published
+release and the selected commit. The list follows merge order and skips
+upstream sync PRs from `sync/agentes-*` branches. To replace the automatic
+list, enter one change per line in `changes`. The workflow calculates the tag
+from `upstream.json` and published releases, and builds, tests, and
+publishes from the selected commit.
 
 Tags use `blezz-v<upstream-version>-r<N>`. A new base starts at `r1`.
 On the same base the workflow increments the highest published revision.

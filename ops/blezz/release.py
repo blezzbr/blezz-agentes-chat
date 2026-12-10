@@ -94,6 +94,46 @@ def upstream_range(releases, previous, current):
     ]
 
 
+def pull_request_notes(pulls, commits):
+    """List merged fork PRs in the order their changes reached main."""
+    landed = {}
+    for pull in pulls:
+        if pull["merged_at"] and not pull["head"]["ref"].startswith("sync/agentes-"):
+            landed.setdefault(pull["merge_commit_sha"], []).append(pull)
+    notes = []
+    for commit in commits:
+        for pull in sorted(landed.get(commit, []), key=lambda pr: pr["number"]):
+            title = " ".join(pull["title"].split())
+            title = re.sub(r"([\\`*_{}\[\]<>~])", r"\\\1", title)
+            number = pull["number"]
+            notes.append(f"{title} ([#{number}](https://github.com/{FORK}/pull/{number}))")
+    return notes
+
+
+def fork_changes(args, baseline):
+    if args.changes or not args.auto_changes:
+        changes_path = Path(args.changes or f"ops/blezz/changes/{args.tag}.json")
+        entries = json.loads(changes_path.read_text())["changes"]
+        if not isinstance(entries, list) or any(not isinstance(e, str) or not e.strip() for e in entries):
+            raise ValueError("Fork changes must be a list of nonempty descriptions.")
+        if entries or not args.auto_changes:
+            return entries
+
+    ref = args.ref or "HEAD"
+    if baseline:
+        ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", baseline, ref], check=False)
+        if ancestor.returncode != 0:
+            raise ValueError(f"Cannot find {baseline} in the release history for {ref}.")
+    revision_range = f"{baseline}..{ref}" if baseline else ref
+    commits = subprocess.check_output(
+        ["git", "rev-list", "--first-parent", "--reverse", revision_range], text=True
+    ).splitlines()
+    if not commits:
+        return []
+    pulls = gh(f"repos/{FORK}/pulls?state=closed&base=main&per_page=100", pages=True)
+    return pull_request_notes(pulls, commits)
+
+
 def write_notes(args):
     published = released(FORK)
     tags = [release["tag_name"] for release in published]
@@ -125,10 +165,7 @@ def write_notes(args):
         expected = next_tag(earlier, current)
         if expected != args.tag:
             raise ValueError(f"Expected {expected}, received {args.tag}.")
-    changes_path = Path(args.changes or f"ops/blezz/changes/{args.tag}.json")
-    entries = json.loads(changes_path.read_text())["changes"]
-    if not isinstance(entries, list) or any(not isinstance(e, str) or not e.strip() for e in entries):
-        raise ValueError("Fork changes must be a list of nonempty descriptions.")
+    entries = fork_changes(args, baseline)
 
     official_releases = released(UPSTREAM)
     officials = upstream_range(official_releases, previous_base, current)
@@ -188,6 +225,7 @@ def main():
     notes.add_argument("tag")
     notes.add_argument("--ref")
     notes.add_argument("--changes")
+    notes.add_argument("--auto-changes", action="store_true")
     notes.add_argument("--image")
     notes.add_argument("--existing", action="store_true")
     notes.add_argument("--output", required=True)
